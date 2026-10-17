@@ -1142,6 +1142,13 @@ impl PropertyValue {
         }
     }
 
+    pub fn into_string(self) -> Option<String> {
+        match self {
+            Self::String(s) => Some(s),
+            _ => None,
+        }
+    }
+
     pub fn as_vector3(&self) -> Option<Vector3> {
         match self {
             Self::Vector3(v) => Some(*v),

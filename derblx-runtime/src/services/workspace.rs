@@ -30,6 +30,23 @@ impl Default for PhysicsSteppingMethod {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WeldConstraintSim {
+    pub part0: InstanceId,
+    pub part1: InstanceId,
+    pub enabled: bool,
+}
+
+impl WeldConstraintSim {
+    pub fn new(part0: InstanceId, part1: InstanceId) -> Self {
+        Self {
+            part0,
+            part1,
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpringConstraintSim {
     pub id: u64,
     pub part0: InstanceId,
@@ -43,6 +60,28 @@ pub struct SpringConstraintSim {
 }
 
 impl SpringConstraintSim {
+    pub fn new(
+        part0: InstanceId,
+        part1: InstanceId,
+        local_offset0: Vector3,
+        local_offset1: Vector3,
+        free_length: f32,
+        stiffness: f32,
+        damping: f32,
+    ) -> Self {
+        Self {
+            id: ((part0) << 32) ^ part1,
+            part0,
+            part1,
+            local_offset0,
+            local_offset1,
+            free_length,
+            stiffness,
+            damping,
+            enabled: true,
+        }
+    }
+
     pub fn current_length(&self, parts: &HashMap<InstanceId, SimulatedPart>) -> f32 {
         let Some(p0) = parts.get(&self.part0) else {
             return 0.0;
@@ -80,6 +119,7 @@ pub struct SimulatedPart {
     pub can_touch: bool,
     pub can_query: bool,
     pub transparency: f32,
+    pub reflectance: f32,
     pub color: Color3,
     pub material: Material,
     pub shape: PartType,
@@ -107,6 +147,7 @@ impl SimulatedPart {
             can_touch: true,
             can_query: true,
             transparency: 0.0,
+            reflectance: 0.0,
             color: Color3::from_rgb(163, 162, 165),
             material: Material::Plastic,
             shape: PartType::Block,
@@ -280,6 +321,7 @@ pub struct Workspace {
     pub real_physics_fps: f64,
     pub physics_stepping_method: PhysicsSteppingMethod,
     pub parts: HashMap<InstanceId, SimulatedPart>,
+    pub welds: Vec<WeldConstraintSim>,
     pub springs: Vec<SpringConstraintSim>,
     pub vector_forces: Vec<VectorForceSim>,
     active_touches: HashSet<(InstanceId, InstanceId)>,
@@ -302,6 +344,7 @@ impl Workspace {
             real_physics_fps: 240.0,
             physics_stepping_method: PhysicsSteppingMethod::Adaptive,
             parts: HashMap::new(),
+            welds: Vec::new(),
             springs: Vec::new(),
             vector_forces: Vec::new(),
             active_touches: HashSet::new(),
@@ -314,11 +357,17 @@ impl Workspace {
 
     pub fn unregister_part(&mut self, instance_id: InstanceId) {
         self.parts.remove(&instance_id);
+        self.welds
+            .retain(|w| w.part0 != instance_id && w.part1 != instance_id);
         self.springs
             .retain(|s| s.part0 != instance_id && s.part1 != instance_id);
         self.vector_forces.retain(|f| f.part_id != instance_id);
         self.active_touches
             .retain(|(a, b)| *a != instance_id && *b != instance_id);
+    }
+
+    pub fn add_weld_constraint(&mut self, weld: WeldConstraintSim) {
+        self.welds.push(weld);
     }
 
     pub fn add_spring_constraint(&mut self, spring: SpringConstraintSim) {
@@ -389,6 +438,35 @@ impl Workspace {
                         .and_then(|v| v.as_str().map(|s| s.to_string()))
                     {
                         entry.collision_group = cg;
+                    }
+                    if let Some(col) = inst.get_property("Color").and_then(|v| v.as_color3()) {
+                        entry.color = col;
+                    }
+                    if let Some(tr) = inst.get_property("Transparency").and_then(|v| v.as_f32()) {
+                        entry.transparency = tr;
+                    }
+                    if let Some(refl) = inst.get_property("Reflectance").and_then(|v| v.as_f32()) {
+                        entry.reflectance = refl;
+                    }
+                    if let Some(mat_name) = inst
+                        .get_property("Material")
+                        .and_then(|v| v.as_str().map(|s| s.to_string()))
+                    {
+                        if let Some(mat) = Material::from_name(&mat_name) {
+                            entry.material = mat;
+                        }
+                    }
+                    if let Some(shape_name) = inst
+                        .get_property("Shape")
+                        .and_then(|v| v.as_str().map(|s| s.to_string()))
+                    {
+                        entry.shape = match shape_name.as_str() {
+                            "Ball" => PartType::Ball,
+                            "Cylinder" => PartType::Cylinder,
+                            "Wedge" => PartType::Wedge,
+                            "CornerWedge" => PartType::CornerWedge,
+                            _ => PartType::Block,
+                        };
                     }
                 }
             }

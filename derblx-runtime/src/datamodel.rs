@@ -573,7 +573,7 @@ impl DataModel {
                             .iter()
                             .any(|w| w.part0 == part0 && w.part1 == part1)
                         {
-                            let mut w = WeldConstraintData::new(part0, part1);
+                            let mut w = WeldConstraintSim::new(part0, part1);
                             w.enabled = enabled;
                             self.workspace.add_weld_constraint(w);
                         }
@@ -601,7 +601,7 @@ impl DataModel {
                             .get_property("Damping")
                             .and_then(|v| v.as_f32())
                             .unwrap_or(1.0);
-                        self.workspace.add_spring_constraint(SpringConstraintData::new(
+                        self.workspace.add_spring_constraint(SpringConstraintSim::new(
                             part0,
                             part1,
                             Vector3::ZERO,
