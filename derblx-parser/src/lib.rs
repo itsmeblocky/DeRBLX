@@ -24,9 +24,29 @@ pub enum ParsedProperty {
     Bool(bool),
     Int(i64),
     Float(f64),
+    UDim {
+        scale: f32,
+        offset: i32,
+    },
+    UDim2 {
+        xs: f32,
+        xo: i32,
+        ys: f32,
+        yo: i32,
+    },
     Vector2(f32, f32),
     Vector3(f32, f32, f32),
     Color3(f32, f32, f32),
+    BrickColor(i32),
+    NumberRange(f32, f32),
+    PhysicalProperties {
+        custom: bool,
+        density: f32,
+        friction: f32,
+        elasticity: f32,
+        friction_weight: f32,
+        elasticity_weight: f32,
+    },
     CFrame {
         position: (f32, f32, f32),
         rotation: [f32; 9],
@@ -87,9 +107,13 @@ fn parse_items_block(xml: &str) -> Result<Vec<ParsedInstance>, String> {
 
     while let Some(rel_pos) = xml[cursor..].find("<Item") {
         let item_start = cursor + rel_pos;
-        // Ensure it's `<Item ` or `<Item>`
         let next_char = bytes.get(item_start + 5).copied().unwrap_or(b' ');
-        if next_char != b' ' && next_char != b'>' && next_char != b'\t' && next_char != b'\r' && next_char != b'\n' {
+        if next_char != b' '
+            && next_char != b'>'
+            && next_char != b'\t'
+            && next_char != b'\r'
+            && next_char != b'\n'
+        {
             cursor = item_start + 5;
             continue;
         }
@@ -108,8 +132,8 @@ fn parse_single_item(xml: &str, start_idx: usize) -> Result<(ParsedInstance, usi
         .ok_or_else(|| "Malformed <Item> tag".to_string())?;
     let header = &slice[..=header_end];
 
-    let class_name = extract_attr(header, "Item", "class")
-        .unwrap_or_else(|| "Instance".to_string());
+    let class_name =
+        extract_attr(header, "Item", "class").unwrap_or_else(|| "Instance".to_string());
     let referent = extract_attr(header, "Item", "referent");
 
     if header.ends_with("/>") {
@@ -124,7 +148,6 @@ fn parse_single_item(xml: &str, start_idx: usize) -> Result<(ParsedInstance, usi
         ));
     }
 
-    // Find matching </Item> taking nested <Item> blocks into account
     let mut depth = 1usize;
     let mut scan = start_idx + header_end + 1;
     let mut item_end_open = None;
@@ -139,7 +162,6 @@ fn parse_single_item(xml: &str, start_idx: usize) -> Result<(ParsedInstance, usi
                 let abs_o = scan + o;
                 let ch = xml.as_bytes().get(abs_o + 5).copied().unwrap_or(b' ');
                 if ch == b' ' || ch == b'>' || ch == b'\t' || ch == b'\n' || ch == b'\r' {
-                    // Check if self-closing
                     if let Some(he) = xml[abs_o..].find('>') {
                         if !xml[abs_o..=abs_o + he].ends_with("/>") {
                             depth += 1;
@@ -163,19 +185,21 @@ fn parse_single_item(xml: &str, start_idx: usize) -> Result<(ParsedInstance, usi
         }
     }
 
-    let close_pos = item_end_open.ok_or_else(|| format!("Unclosed <Item class=\"{}\">", class_name))?;
+    let close_pos =
+        item_end_open.ok_or_else(|| format!("Unclosed <Item class=\"{}\">", class_name))?;
     let body = &xml[start_idx + header_end + 1..close_pos];
 
-    // Extract top-level <Properties>...</Properties> if present before child <Item>s
     let first_child_item = body.find("<Item").unwrap_or(body.len());
     let props_region = &body[..first_child_item];
-    let properties = if let (Some(ps), Some(pe)) = (props_region.find("<Properties>"), props_region.find("</Properties>")) {
+    let properties = if let (Some(ps), Some(pe)) = (
+        props_region.find("<Properties>"),
+        props_region.find("</Properties>"),
+    ) {
         parse_properties_block(&props_region[ps + "<Properties>".len()..pe])
     } else {
         HashMap::new()
     };
 
-    // Parse direct child <Item> elements
     let mut children = Vec::new();
     let mut child_cursor = 0;
     while let Some(rel) = body[child_cursor..].find("<Item") {
@@ -261,7 +285,13 @@ fn extract_subtag(inner: &str, tag: &str) -> Option<String> {
 
 fn parse_single_property(tag_type: &str, inner: &str) -> Option<ParsedProperty> {
     match tag_type {
-        "string" | "Content" => Some(ParsedProperty::String(unescape_xml(inner))),
+        "string" | "Content" => {
+            if let Some(url) = extract_subtag(inner, "url") {
+                Some(ParsedProperty::String(unescape_xml(&url)))
+            } else {
+                Some(ParsedProperty::String(unescape_xml(inner)))
+            }
+        }
         "ProtectedString" => {
             let clean = if let Some(cdata) = inner.strip_prefix("<![CDATA[") {
                 cdata.strip_suffix("]]>").unwrap_or(cdata).to_string()
@@ -274,7 +304,20 @@ fn parse_single_property(tag_type: &str, inner: &str) -> Option<ParsedProperty> 
         "int" | "int64" => inner.parse::<i64>().ok().map(ParsedProperty::Int),
         "float" | "double" => inner.parse::<f64>().ok().map(ParsedProperty::Float),
         "token" => inner.parse::<i32>().ok().map(ParsedProperty::Token),
+        "BrickColor" => inner.parse::<i32>().ok().map(ParsedProperty::BrickColor),
         "Ref" => Some(ParsedProperty::Ref(inner.to_string())),
+        "UDim" => {
+            let scale = extract_subtag(inner, "S")?.parse::<f32>().ok()?;
+            let offset = extract_subtag(inner, "O")?.parse::<i32>().ok()?;
+            Some(ParsedProperty::UDim { scale, offset })
+        }
+        "UDim2" => {
+            let xs = extract_subtag(inner, "XS")?.parse::<f32>().ok()?;
+            let xo = extract_subtag(inner, "XO")?.parse::<i32>().ok()?;
+            let ys = extract_subtag(inner, "YS")?.parse::<f32>().ok()?;
+            let yo = extract_subtag(inner, "YO")?.parse::<i32>().ok()?;
+            Some(ParsedProperty::UDim2 { xs, xo, ys, yo })
+        }
         "Vector2" => {
             let x = extract_subtag(inner, "X")?.parse::<f32>().ok()?;
             let y = extract_subtag(inner, "Y")?.parse::<f32>().ok()?;
@@ -286,38 +329,94 @@ fn parse_single_property(tag_type: &str, inner: &str) -> Option<ParsedProperty> 
             let z = extract_subtag(inner, "Z")?.parse::<f32>().ok()?;
             Some(ParsedProperty::Vector3(x, y, z))
         }
-        "Color3" => {
+        "Color3" | "Color3uint8" => {
             if let (Some(r), Some(g), Some(b)) = (
                 extract_subtag(inner, "R"),
                 extract_subtag(inner, "G"),
                 extract_subtag(inner, "B"),
             ) {
-                Some(ParsedProperty::Color3(
-                    r.parse::<f32>().unwrap_or(0.0),
-                    g.parse::<f32>().unwrap_or(0.0),
-                    b.parse::<f32>().unwrap_or(0.0),
-                ))
+                let mut rf = r.parse::<f32>().unwrap_or(0.0);
+                let mut gf = g.parse::<f32>().unwrap_or(0.0);
+                let mut bf = b.parse::<f32>().unwrap_or(0.0);
+                if rf > 1.0 || gf > 1.0 || bf > 1.0 {
+                    rf /= 255.0;
+                    gf /= 255.0;
+                    bf /= 255.0;
+                }
+                Some(ParsedProperty::Color3(rf, gf, bf))
             } else {
-                let packed = inner.parse::<u32>().ok()?;
+                let packed = inner.parse::<u64>().ok()? as u32;
                 let r = ((packed >> 16) & 0xFF) as f32 / 255.0;
                 let g = ((packed >> 8) & 0xFF) as f32 / 255.0;
                 let b = (packed & 0xFF) as f32 / 255.0;
                 Some(ParsedProperty::Color3(r, g, b))
             }
         }
+        "NumberRange" => {
+            let mut parts = inner.split_whitespace();
+            let min = parts.next()?.parse::<f32>().ok()?;
+            let max = parts.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(min);
+            Some(ParsedProperty::NumberRange(min, max))
+        }
+        "PhysicalProperties" => {
+            let custom = extract_subtag(inner, "CustomPhysics")
+                .map(|s| s.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+            let density = extract_subtag(inner, "Density")
+                .and_then(|s| s.parse::<f32>().ok())
+                .unwrap_or(0.7);
+            let friction = extract_subtag(inner, "Friction")
+                .and_then(|s| s.parse::<f32>().ok())
+                .unwrap_or(0.3);
+            let elasticity = extract_subtag(inner, "Elasticity")
+                .and_then(|s| s.parse::<f32>().ok())
+                .unwrap_or(0.5);
+            let friction_weight = extract_subtag(inner, "FrictionWeight")
+                .and_then(|s| s.parse::<f32>().ok())
+                .unwrap_or(1.0);
+            let elasticity_weight = extract_subtag(inner, "ElasticityWeight")
+                .and_then(|s| s.parse::<f32>().ok())
+                .unwrap_or(1.0);
+            Some(ParsedProperty::PhysicalProperties {
+                custom,
+                density,
+                friction,
+                elasticity,
+                friction_weight,
+                elasticity_weight,
+            })
+        }
         "CoordinateFrame" => {
             let x = extract_subtag(inner, "X")?.parse::<f32>().ok()?;
             let y = extract_subtag(inner, "Y")?.parse::<f32>().ok()?;
             let z = extract_subtag(inner, "Z")?.parse::<f32>().ok()?;
-            let r00 = extract_subtag(inner, "R00").and_then(|v| v.parse().ok()).unwrap_or(1.0);
-            let r01 = extract_subtag(inner, "R01").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            let r02 = extract_subtag(inner, "R02").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            let r10 = extract_subtag(inner, "R10").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            let r11 = extract_subtag(inner, "R11").and_then(|v| v.parse().ok()).unwrap_or(1.0);
-            let r12 = extract_subtag(inner, "R12").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            let r20 = extract_subtag(inner, "R20").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            let r21 = extract_subtag(inner, "R21").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            let r22 = extract_subtag(inner, "R22").and_then(|v| v.parse().ok()).unwrap_or(1.0);
+            let r00 = extract_subtag(inner, "R00")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1.0);
+            let r01 = extract_subtag(inner, "R01")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+            let r02 = extract_subtag(inner, "R02")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+            let r10 = extract_subtag(inner, "R10")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+            let r11 = extract_subtag(inner, "R11")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1.0);
+            let r12 = extract_subtag(inner, "R12")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+            let r20 = extract_subtag(inner, "R20")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+            let r21 = extract_subtag(inner, "R21")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+            let r22 = extract_subtag(inner, "R22")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1.0);
             Some(ParsedProperty::CFrame {
                 position: (x, y, z),
                 rotation: [r00, r01, r02, r10, r11, r12, r20, r21, r22],
@@ -353,16 +452,36 @@ mod tests {
                         <string name="Name">Baseplate</string>
                         <bool name="Anchored">true</bool>
                         <Vector3 name="Size"><X>512</X><Y>20</Y><Z>512</Z></Vector3>
+                        <Color3uint8 name="Color3uint8">4284702562</Color3uint8>
+                        <token name="Material">256</token>
                     </Properties>
+                </Item>
+            </Item>
+            <Item class="StarterGui" referent="RBX2">
+                <Item class="ScreenGui" referent="RBX3">
+                    <Item class="Frame" referent="RBX4">
+                        <Properties>
+                            <UDim2 name="Size"><XS>0.5</XS><XO>100</XO><YS>0.0</YS><YO>50</YO></UDim2>
+                        </Properties>
+                    </Item>
                 </Item>
             </Item>
         </roblox>
         "#;
         let doc = RbxlxParser::parse_str(sample).unwrap();
         assert_eq!(doc.version, 4);
-        assert_eq!(doc.items.len(), 1);
+        assert_eq!(doc.items.len(), 2);
         assert_eq!(doc.items[0].class_name, "Workspace");
         assert_eq!(doc.items[0].children.len(), 1);
         assert_eq!(doc.items[0].children[0].name(), "Baseplate");
+        assert_eq!(
+            doc.items[1].children[0].children[0].properties.get("Size"),
+            Some(&ParsedProperty::UDim2 {
+                xs: 0.5,
+                xo: 100,
+                ys: 0.0,
+                yo: 50
+            })
+        );
     }
 }

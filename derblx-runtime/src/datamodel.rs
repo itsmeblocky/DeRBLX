@@ -1,7 +1,10 @@
 use crate::instance::InstanceTree;
 use crate::services::*;
 use crate::signal::RBXScriptSignal;
-use crate::types::{CFrame, Color3, InstanceId, PropertyValue, Vector2, Vector3};
+use crate::types::{
+    BrickColor, CFrame, Color3, InstanceId, NumberRange, PhysicalProperties, PropertyValue, UDim,
+    UDim2, Vector2, Vector3,
+};
 use crate::ui_renderer::{SoftwareFramebuffer, UiDrawCommand, UiRenderer};
 use derblx_parser::{ParsedInstance, ParsedProperty, RbxlxDocument};
 use std::collections::HashMap;
@@ -504,17 +507,149 @@ impl DataModel {
 
     pub fn load_rbxlx(&mut self, doc: &RbxlxDocument) -> Vec<InstanceId> {
         let mut top_ids = Vec::new();
+        let mut referent_map: HashMap<String, InstanceId> = HashMap::new();
+        let mut pending_refs: Vec<(InstanceId, String, String)> = Vec::new();
+
         for item in &doc.items {
-            let id = self.import_parsed_item(item, self.tree.root_id());
+            let id = self.import_parsed_item(
+                item,
+                self.tree.root_id(),
+                &mut referent_map,
+                &mut pending_refs,
+            );
             top_ids.push(id);
         }
+
+        // Second pass: resolve all <Ref> properties against the referent map
+        for (inst_id, prop_name, ref_key) in pending_refs {
+            let trimmed = ref_key.trim();
+            if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null") {
+                self.set_property(inst_id, &prop_name, PropertyValue::InstanceRef(None));
+            } else if let Some(&target_id) = referent_map.get(trimmed) {
+                if inst_id == self.workspace.instance_id && prop_name == "CurrentCamera" {
+                    self.workspace.current_camera = Some(target_id);
+                }
+                self.set_property(
+                    inst_id,
+                    &prop_name,
+                    PropertyValue::InstanceRef(Some(target_id)),
+                );
+            }
+        }
+
         self.workspace.sync_from_tree(&self.tree);
+        self.sync_constraints_from_tree();
+        self.bootstrap_place();
         self.is_loaded = true;
         self.loaded.fire(());
         top_ids
     }
 
-    fn import_parsed_item(&mut self, parsed: &ParsedInstance, parent_id: InstanceId) -> InstanceId {
+    /// Synchronizes `WeldConstraint` and `SpringConstraint` instances from `InstanceTree` into `Workspace`.
+    pub fn sync_constraints_from_tree(&mut self) {
+        let all_ids = self.tree.get_descendants(self.workspace.instance_id);
+        for id in all_ids {
+            let Some(inst) = self.tree.get(id) else {
+                continue;
+            };
+            match inst.class_name.as_str() {
+                "WeldConstraint" => {
+                    let p0 = inst.get_property("Part0").and_then(|v| match v {
+                        PropertyValue::InstanceRef(r) => r,
+                        _ => None,
+                    });
+                    let p1 = inst.get_property("Part1").and_then(|v| match v {
+                        PropertyValue::InstanceRef(r) => r,
+                        _ => None,
+                    });
+                    let enabled = inst
+                        .get_property("Enabled")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                    if let (Some(part0), Some(part1)) = (p0, p1) {
+                        if !self
+                            .workspace
+                            .welds
+                            .iter()
+                            .any(|w| w.part0 == part0 && w.part1 == part1)
+                        {
+                            let mut w = WeldConstraintData::new(part0, part1);
+                            w.enabled = enabled;
+                            self.workspace.add_weld_constraint(w);
+                        }
+                    }
+                }
+                "SpringConstraint" => {
+                    let p0 = inst.get_property("Part0").and_then(|v| match v {
+                        PropertyValue::InstanceRef(r) => r,
+                        _ => None,
+                    });
+                    let p1 = inst.get_property("Part1").and_then(|v| match v {
+                        PropertyValue::InstanceRef(r) => r,
+                        _ => None,
+                    });
+                    if let (Some(part0), Some(part1)) = (p0, p1) {
+                        let free_len = inst
+                            .get_property("FreeLength")
+                            .and_then(|v| v.as_f32())
+                            .unwrap_or(4.0);
+                        let stiffness = inst
+                            .get_property("Stiffness")
+                            .and_then(|v| v.as_f32())
+                            .unwrap_or(100.0);
+                        let damping = inst
+                            .get_property("Damping")
+                            .and_then(|v| v.as_f32())
+                            .unwrap_or(1.0);
+                        self.workspace.add_spring_constraint(SpringConstraintData::new(
+                            part0,
+                            part1,
+                            Vector3::ZERO,
+                            Vector3::ZERO,
+                            free_len,
+                            stiffness,
+                            damping,
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Spawns a default local player if none exists, clones `StarterGui` into `PlayerGui`,
+    /// and computes initial 2D/3D UI layout.
+    pub fn bootstrap_place(&mut self) {
+        if self.players.get_players().is_empty() {
+            let ws_id = self.workspace.instance_id;
+            if let Ok(player_id) =
+                self.players
+                    .add_player(&mut self.tree, ws_id, 1, "Player1", "Player1")
+            {
+                if let Some(player_gui_id) =
+                    self.tree.find_first_child(player_id, "PlayerGui", false)
+                {
+                    let starter_children = self.tree.get_children(self.starter_gui.instance_id);
+                    for sg_child in starter_children {
+                        if self.tree.get_children(player_gui_id).is_empty() {
+                            if let Some(cloned) = self.tree.clone_instance(sg_child) {
+                                self.tree.set_parent(cloned, Some(player_gui_id));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.step_ui();
+    }
+
+    fn import_parsed_item(
+        &mut self,
+        parsed: &ParsedInstance,
+        parent_id: InstanceId,
+        referent_map: &mut HashMap<String, InstanceId>,
+        pending_refs: &mut Vec<(InstanceId, String, String)>,
+    ) -> InstanceId {
         let target_id = if parent_id == self.tree.root_id() {
             if let Some(existing_svc) = self.find_service(&parsed.class_name) {
                 existing_svc
@@ -525,9 +660,31 @@ impl DataModel {
             self.instance_new(&parsed.class_name, Some(parent_id))
         };
 
-        for (prop_name, parsed_val) in &parsed.properties {
-            let val = convert_parsed_property(parsed_val);
-            self.set_property(target_id, prop_name, val);
+        if let Some(ref referent) = parsed.referent {
+            referent_map.insert(referent.clone(), target_id);
+        }
+
+        for (raw_prop_name, parsed_val) in &parsed.properties {
+            if let ParsedProperty::Ref(ref_str) = parsed_val {
+                pending_refs.push((target_id, raw_prop_name.clone(), ref_str.clone()));
+                continue;
+            }
+            let (prop_name, val) =
+                convert_parsed_property(&parsed.class_name, raw_prop_name, parsed_val);
+            if prop_name == "Color3uint8" {
+                self.set_property(target_id, "Color", val.clone());
+            } else if prop_name == "CFrame" {
+                if let PropertyValue::CFrame(cf) = val {
+                    if self.tree.is_a(target_id, "BasePart") {
+                        self.set_property(
+                            target_id,
+                            "Position",
+                            PropertyValue::Vector3(cf.position),
+                        );
+                    }
+                }
+            }
+            self.set_property(target_id, &prop_name, val);
         }
 
         if parsed.class_name == "Script" && parent_id == self.server_script_service.instance_id {
@@ -561,29 +718,170 @@ impl DataModel {
         }
 
         for child in &parsed.children {
-            self.import_parsed_item(child, target_id);
+            self.import_parsed_item(child, target_id, referent_map, pending_refs);
         }
 
         target_id
     }
 }
 
-fn convert_parsed_property(prop: &ParsedProperty) -> PropertyValue {
-    match prop {
+fn convert_parsed_property(
+    _class_name: &str,
+    prop_name: &str,
+    prop: &ParsedProperty,
+) -> (String, PropertyValue) {
+    let canonical_name = match prop_name {
+        "size" => "Size".to_string(),
+        "shape" => "Shape".to_string(),
+        "Anchored" | "CanCollide" | "Transparency" | "Reflectance" => prop_name.to_string(),
+        other => other.to_string(),
+    };
+
+    let value = match prop {
         ParsedProperty::String(s) | ParsedProperty::ProtectedString(s) => {
             PropertyValue::String(s.clone())
         }
         ParsedProperty::Bool(b) => PropertyValue::Bool(*b),
         ParsedProperty::Int(i) => PropertyValue::Int(*i),
         ParsedProperty::Float(f) => PropertyValue::Float(*f),
-        ParsedProperty::Token(t) => PropertyValue::Int(*t as i64),
+        ParsedProperty::Token(t) => convert_enum_token(&canonical_name, *t),
         ParsedProperty::Ref(_) => PropertyValue::Nil,
+        ParsedProperty::UDim { scale, offset } => PropertyValue::UDim(UDim::new(*scale, *offset)),
+        ParsedProperty::UDim2 { xs, xo, ys, yo } => {
+            PropertyValue::UDim2(UDim2::new(*xs, *xo, *ys, *yo))
+        }
         ParsedProperty::Vector2(x, y) => PropertyValue::Vector2(Vector2::new(*x, *y)),
         ParsedProperty::Vector3(x, y, z) => PropertyValue::Vector3(Vector3::new(*x, *y, *z)),
         ParsedProperty::Color3(r, g, b) => PropertyValue::Color3(Color3::new(*r, *g, *b)),
+        ParsedProperty::BrickColor(code) => {
+            PropertyValue::BrickColor(BrickColor::from_number(*code as u16))
+        }
+        ParsedProperty::NumberRange(min, max) => {
+            PropertyValue::NumberRange(NumberRange::new(*min, *max))
+        }
+        ParsedProperty::PhysicalProperties {
+            custom,
+            density,
+            friction,
+            elasticity,
+            friction_weight,
+            elasticity_weight,
+        } => {
+            if *custom {
+                PropertyValue::PhysicalProperties(PhysicalProperties::new(
+                    *density,
+                    *friction,
+                    *elasticity,
+                    *friction_weight,
+                    *elasticity_weight,
+                ))
+            } else {
+                PropertyValue::Nil
+            }
+        }
         ParsedProperty::CFrame { position, rotation } => PropertyValue::CFrame(CFrame {
             position: Vector3::new(position.0, position.1, position.2),
             rotation: *rotation,
         }),
+    };
+
+    (canonical_name, value)
+}
+
+fn convert_enum_token(prop_name: &str, token: i32) -> PropertyValue {
+    match prop_name {
+        "Shape" => {
+            let s = match token {
+                0 => "Ball",
+                1 => "Block",
+                2 => "Cylinder",
+                3 => "Wedge",
+                4 => "CornerWedge",
+                _ => "Block",
+            };
+            PropertyValue::String(s.to_string())
+        }
+        "Material" => {
+            let m = match token {
+                256 => "Plastic",
+                258 => "SmoothPlastic",
+                272 => "SmoothPlastic",
+                288 => "Neon",
+                512 => "Wood",
+                528 => "WoodPlanks",
+                784 => "Marble",
+                788 => "Basalt",
+                800 => "Slate",
+                804 => "CrackedLava",
+                816 => "Concrete",
+                820 => "Limestone",
+                832 => "Granite",
+                836 => "Pavement",
+                848 => "Brick",
+                864 => "Pebble",
+                880 => "Cobblestone",
+                1040 => "CorrodedMetal",
+                1056 => "DiamondPlate",
+                1072 => "Foil",
+                1088 => "Metal",
+                1280 => "Grass",
+                1284 => "LeafyGrass",
+                1296 => "Sand",
+                1312 => "Fabric",
+                1328 => "Snow",
+                1344 => "Mud",
+                1360 => "Ground",
+                1376 => "Asphalt",
+                1392 => "Salt",
+                1536 => "Ice",
+                1552 => "Glacier",
+                1568 => "Glass",
+                1584 => "ForceField",
+                _ => "Plastic",
+            };
+            PropertyValue::String(m.to_string())
+        }
+        "FillDirection" => PropertyValue::String(
+            if token == 0 { "Horizontal" } else { "Vertical" }.to_string(),
+        ),
+        "HorizontalAlignment" => PropertyValue::String(
+            match token {
+                0 => "Center",
+                2 => "Right",
+                _ => "Left",
+            }
+            .to_string(),
+        ),
+        "VerticalAlignment" => PropertyValue::String(
+            match token {
+                0 => "Center",
+                2 => "Bottom",
+                _ => "Top",
+            }
+            .to_string(),
+        ),
+        "SortOrder" => PropertyValue::String(
+            if token == 0 { "Name" } else { "LayoutOrder" }.to_string(),
+        ),
+        "ZIndexBehavior" => PropertyValue::String(
+            if token == 0 { "Global" } else { "Sibling" }.to_string(),
+        ),
+        "TextXAlignment" => PropertyValue::String(
+            match token {
+                0 => "Left",
+                1 => "Right",
+                _ => "Center",
+            }
+            .to_string(),
+        ),
+        "TextYAlignment" => PropertyValue::String(
+            match token {
+                0 => "Top",
+                2 => "Bottom",
+                _ => "Center",
+            }
+            .to_string(),
+        ),
+        _ => PropertyValue::Int(token as i64),
     }
 }
