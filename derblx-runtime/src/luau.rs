@@ -1,7 +1,7 @@
 use crate::datamodel::DataModel;
 use crate::types::{
     BrickColor, CFrame, Color3, EasingDirection, EasingStyle, InstanceId, MessageType,
-    PropertyValue, TweenInfo, UDim2, Vector2, Vector3,
+    PropertyValue, TweenInfo, UDim, UDim2, Vector2, Vector3,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -17,6 +17,7 @@ pub enum LuaValue {
     Color3(Color3),
     BrickColor(BrickColor),
     CFrame(CFrame),
+    UDim(UDim),
     UDim2(UDim2),
     TweenInfo(TweenInfo),
     Instance(InstanceId),
@@ -77,6 +78,7 @@ impl LuaValue {
             Self::Color3(c) => PropertyValue::Color3(*c),
             Self::BrickColor(b) => PropertyValue::BrickColor(b.clone()),
             Self::CFrame(cf) => PropertyValue::CFrame(*cf),
+            Self::UDim(u) => PropertyValue::UDim(*u),
             Self::UDim2(u) => PropertyValue::UDim2(*u),
             Self::Instance(id) | Self::Service(_, id) => PropertyValue::InstanceRef(Some(*id)),
             Self::Array(items) => {
@@ -103,6 +105,7 @@ impl LuaValue {
             PropertyValue::CFrame(cf) => Self::CFrame(cf),
             PropertyValue::Color3(c) => Self::Color3(c),
             PropertyValue::BrickColor(b) => Self::BrickColor(b),
+            PropertyValue::UDim(u) => Self::UDim(u),
             PropertyValue::UDim2(u) => Self::UDim2(u),
             PropertyValue::NumberRange(r) => Self::Number(r.max as f64),
             PropertyValue::PhysicalProperties(pp) => Self::Number(pp.density as f64),
@@ -138,6 +141,7 @@ impl LuaValue {
             Self::CFrame(cf) => {
                 format!("{}, {}, {}", cf.position.x, cf.position.y, cf.position.z)
             }
+            Self::UDim(u) => format!("{}, {}", u.scale, u.offset),
             Self::UDim2(u) => format!(
                 "{{{}, {}}}, {{{}, {}}}",
                 u.x.scale, u.x.offset, u.y.scale, u.y.offset
@@ -401,12 +405,27 @@ impl LuauRuntime {
                 let z = args.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 Ok(LuaValue::CFrame(CFrame::new(x, y, z)))
             }
+            "UDim.new" => {
+                let s = args.first().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let o = args.get(1).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                Ok(LuaValue::UDim(UDim::new(s, o)))
+            }
             "UDim2.new" => {
                 let xs = args.first().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let xo = args.get(1).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                 let ys = args.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let yo = args.get(3).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                 Ok(LuaValue::UDim2(UDim2::new(xs, xo, ys, yo)))
+            }
+            "UDim2.fromScale" => {
+                let xs = args.first().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let ys = args.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                Ok(LuaValue::UDim2(UDim2::from_scale(xs, ys)))
+            }
+            "UDim2.fromOffset" => {
+                let xo = args.first().and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                let yo = args.get(1).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                Ok(LuaValue::UDim2(UDim2::from_offset(xo, yo)))
             }
             "TweenInfo.new" => {
                 let time = args.first().and_then(|v| v.as_f64()).unwrap_or(1.0);
@@ -688,6 +707,20 @@ impl LuauRuntime {
                     ("ReplicatedFirst", "RemoveDefaultLoadingScreen") => {
                         dm.replicated_first.remove_default_loading_screen();
                         return Ok(LuaValue::Nil);
+                    }
+                    ("GuiService", "GetGuiInset") => {
+                        let (tl, _br) = dm.gui_service.get_gui_inset();
+                        return Ok(LuaValue::Vector2(tl));
+                    }
+                    ("StarterGui", "GetGuiObjectsAtPosition") => {
+                        let x = args.first().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                        let y = args.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                        let hits = dm
+                            .get_gui_objects_at_position(x, y)
+                            .into_iter()
+                            .map(LuaValue::Instance)
+                            .collect();
+                        return Ok(LuaValue::Array(hits));
                     }
                     _ => {
                         // Fall through to generic Instance methods on service_id

@@ -1,5 +1,5 @@
 use crate::signal::RBXScriptSignal;
-use crate::types::{CFrame, Color3, InstanceId, PartType, PropertyValue, Vector2, Vector3};
+use crate::types::{CFrame, Color3, InstanceId, PartType, PropertyValue, UDim, UDim2, Vector2, Vector3};
 use derblx_api_catalog::ApiCatalog;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -208,6 +208,291 @@ fn seed_default_properties(class_name: &str, props: &mut HashMap<String, Propert
         }
         "Color3Value" => {
             props.insert("Value".to_string(), PropertyValue::Color3(Color3::BLACK));
+        }
+        "ScreenGui" => {
+            props.insert("Enabled".to_string(), PropertyValue::Bool(true));
+            props.insert("DisplayOrder".to_string(), PropertyValue::Int(0));
+            props.insert("IgnoreGuiInset".to_string(), PropertyValue::Bool(false));
+            props.insert("ResetOnSpawn".to_string(), PropertyValue::Bool(true));
+            props.insert(
+                "ZIndexBehavior".to_string(),
+                PropertyValue::String("Sibling".to_string()),
+            );
+            props.insert(
+                "AbsolutePosition".to_string(),
+                PropertyValue::Vector2(Vector2::ZERO),
+            );
+            props.insert(
+                "AbsoluteSize".to_string(),
+                PropertyValue::Vector2(Vector2::new(1920.0, 1080.0)),
+            );
+        }
+        "BillboardGui" => {
+            props.insert("Enabled".to_string(), PropertyValue::Bool(true));
+            props.insert("AlwaysOnTop".to_string(), PropertyValue::Bool(false));
+            props.insert("MaxDistance".to_string(), PropertyValue::Float(0.0));
+            props.insert(
+                "Size".to_string(),
+                PropertyValue::UDim2(UDim2::from_offset(200, 50)),
+            );
+            props.insert(
+                "StudsOffset".to_string(),
+                PropertyValue::Vector3(Vector3::ZERO),
+            );
+            props.insert(
+                "ZIndexBehavior".to_string(),
+                PropertyValue::String("Sibling".to_string()),
+            );
+        }
+        "SurfaceGui" => {
+            props.insert("Enabled".to_string(), PropertyValue::Bool(true));
+            props.insert("AlwaysOnTop".to_string(), PropertyValue::Bool(false));
+            props.insert("Face".to_string(), PropertyValue::String("Front".to_string()));
+            props.insert(
+                "CanvasSize".to_string(),
+                PropertyValue::Vector2(Vector2::new(800.0, 600.0)),
+            );
+            props.insert("PixelsPerStud".to_string(), PropertyValue::Float(50.0));
+            props.insert(
+                "ZIndexBehavior".to_string(),
+                PropertyValue::String("Sibling".to_string()),
+            );
+        }
+        "Frame" | "ScrollingFrame" | "CanvasGroup" | "ViewportFrame" | "TextLabel"
+        | "TextButton" | "TextBox" | "ImageLabel" | "ImageButton" => {
+            props.insert("Visible".to_string(), PropertyValue::Bool(true));
+            props.insert(
+                "Active".to_string(),
+                PropertyValue::Bool(matches!(
+                    class_name,
+                    "TextButton" | "ImageButton" | "TextBox" | "ScrollingFrame"
+                )),
+            );
+            props.insert(
+                "Selectable".to_string(),
+                PropertyValue::Bool(matches!(
+                    class_name,
+                    "TextButton" | "ImageButton" | "TextBox" | "ScrollingFrame"
+                )),
+            );
+            props.insert(
+                "ClipsDescendants".to_string(),
+                PropertyValue::Bool(class_name == "ScrollingFrame" || class_name == "CanvasGroup"),
+            );
+            props.insert("AnchorPoint".to_string(), PropertyValue::Vector2(Vector2::ZERO));
+            props.insert(
+                "Position".to_string(),
+                PropertyValue::UDim2(UDim2::from_offset(0, 0)),
+            );
+            props.insert(
+                "Size".to_string(),
+                PropertyValue::UDim2(UDim2::from_offset(100, 100)),
+            );
+            props.insert(
+                "SizeConstraint".to_string(),
+                PropertyValue::String("RelativeXY".to_string()),
+            );
+            props.insert(
+                "AutomaticSize".to_string(),
+                PropertyValue::String("None".to_string()),
+            );
+            props.insert(
+                "BackgroundColor3".to_string(),
+                PropertyValue::Color3(Color3::from_rgb(163, 162, 165)),
+            );
+            props.insert(
+                "BackgroundTransparency".to_string(),
+                PropertyValue::Float(0.0),
+            );
+            props.insert(
+                "BorderColor3".to_string(),
+                PropertyValue::Color3(Color3::from_rgb(27, 42, 53)),
+            );
+            props.insert("BorderSizePixel".to_string(), PropertyValue::Int(1));
+            props.insert("Rotation".to_string(), PropertyValue::Float(0.0));
+            props.insert("ZIndex".to_string(), PropertyValue::Int(1));
+            props.insert("LayoutOrder".to_string(), PropertyValue::Int(0));
+            props.insert(
+                "AbsolutePosition".to_string(),
+                PropertyValue::Vector2(Vector2::ZERO),
+            );
+            props.insert(
+                "AbsoluteSize".to_string(),
+                PropertyValue::Vector2(Vector2::new(100.0, 100.0)),
+            );
+            props.insert("AbsoluteRotation".to_string(), PropertyValue::Float(0.0));
+
+            if class_name == "ScrollingFrame" {
+                props.insert(
+                    "CanvasPosition".to_string(),
+                    PropertyValue::Vector2(Vector2::ZERO),
+                );
+                props.insert(
+                    "CanvasSize".to_string(),
+                    PropertyValue::UDim2(UDim2::from_scale(0.0, 2.0)),
+                );
+                props.insert("ScrollBarThickness".to_string(), PropertyValue::Int(12));
+                props.insert("ScrollingEnabled".to_string(), PropertyValue::Bool(true));
+            }
+            if class_name == "CanvasGroup" {
+                props.insert("GroupColor3".to_string(), PropertyValue::Color3(Color3::WHITE));
+                props.insert("GroupTransparency".to_string(), PropertyValue::Float(0.0));
+            }
+            if matches!(class_name, "TextLabel" | "TextButton" | "TextBox") {
+                props.insert(
+                    "Text".to_string(),
+                    PropertyValue::String(class_name.to_string()),
+                );
+                props.insert(
+                    "TextColor3".to_string(),
+                    PropertyValue::Color3(Color3::from_rgb(27, 42, 53)),
+                );
+                props.insert("TextTransparency".to_string(), PropertyValue::Float(0.0));
+                props.insert("TextSize".to_string(), PropertyValue::Float(14.0));
+                props.insert(
+                    "Font".to_string(),
+                    PropertyValue::String("SourceSans".to_string()),
+                );
+                props.insert("TextScaled".to_string(), PropertyValue::Bool(false));
+                props.insert("TextWrapped".to_string(), PropertyValue::Bool(false));
+                props.insert(
+                    "TextXAlignment".to_string(),
+                    PropertyValue::String("Center".to_string()),
+                );
+                props.insert(
+                    "TextYAlignment".to_string(),
+                    PropertyValue::String("Center".to_string()),
+                );
+                props.insert(
+                    "TextStrokeColor3".to_string(),
+                    PropertyValue::Color3(Color3::BLACK),
+                );
+                props.insert(
+                    "TextStrokeTransparency".to_string(),
+                    PropertyValue::Float(1.0),
+                );
+            }
+            if matches!(class_name, "TextButton" | "ImageButton") {
+                props.insert("AutoButtonColor".to_string(), PropertyValue::Bool(true));
+                props.insert("Modal".to_string(), PropertyValue::Bool(false));
+                props.insert("Selected".to_string(), PropertyValue::Bool(false));
+            }
+            if class_name == "TextBox" {
+                props.insert(
+                    "PlaceholderText".to_string(),
+                    PropertyValue::String(String::new()),
+                );
+                props.insert("ClearTextOnFocus".to_string(), PropertyValue::Bool(true));
+                props.insert("TextEditable".to_string(), PropertyValue::Bool(true));
+            }
+            if matches!(class_name, "ImageLabel" | "ImageButton") {
+                props.insert("Image".to_string(), PropertyValue::String(String::new()));
+                props.insert("ImageColor3".to_string(), PropertyValue::Color3(Color3::WHITE));
+                props.insert("ImageTransparency".to_string(), PropertyValue::Float(0.0));
+                props.insert(
+                    "ScaleType".to_string(),
+                    PropertyValue::String("Stretch".to_string()),
+                );
+            }
+        }
+        "UIListLayout" => {
+            props.insert(
+                "FillDirection".to_string(),
+                PropertyValue::String("Vertical".to_string()),
+            );
+            props.insert("Padding".to_string(), PropertyValue::UDim(UDim::new(0.0, 0)));
+            props.insert(
+                "HorizontalAlignment".to_string(),
+                PropertyValue::String("Left".to_string()),
+            );
+            props.insert(
+                "VerticalAlignment".to_string(),
+                PropertyValue::String("Top".to_string()),
+            );
+            props.insert(
+                "SortOrder".to_string(),
+                PropertyValue::String("LayoutOrder".to_string()),
+            );
+            props.insert(
+                "AbsoluteContentSize".to_string(),
+                PropertyValue::Vector2(Vector2::ZERO),
+            );
+        }
+        "UIGridLayout" => {
+            props.insert(
+                "CellPadding".to_string(),
+                PropertyValue::UDim2(UDim2::from_offset(5, 5)),
+            );
+            props.insert(
+                "CellSize".to_string(),
+                PropertyValue::UDim2(UDim2::from_offset(100, 100)),
+            );
+            props.insert(
+                "FillDirection".to_string(),
+                PropertyValue::String("Horizontal".to_string()),
+            );
+            props.insert("FillDirectionMaxCells".to_string(), PropertyValue::Int(0));
+            props.insert(
+                "SortOrder".to_string(),
+                PropertyValue::String("LayoutOrder".to_string()),
+            );
+        }
+        "UIPadding" => {
+            props.insert(
+                "PaddingTop".to_string(),
+                PropertyValue::UDim(UDim::new(0.0, 0)),
+            );
+            props.insert(
+                "PaddingBottom".to_string(),
+                PropertyValue::UDim(UDim::new(0.0, 0)),
+            );
+            props.insert(
+                "PaddingLeft".to_string(),
+                PropertyValue::UDim(UDim::new(0.0, 0)),
+            );
+            props.insert(
+                "PaddingRight".to_string(),
+                PropertyValue::UDim(UDim::new(0.0, 0)),
+            );
+        }
+        "UICorner" => {
+            props.insert(
+                "CornerRadius".to_string(),
+                PropertyValue::UDim(UDim::new(0.0, 8)),
+            );
+        }
+        "UIStroke" => {
+            props.insert("Color".to_string(), PropertyValue::Color3(Color3::BLACK));
+            props.insert("Thickness".to_string(), PropertyValue::Float(1.0));
+            props.insert("Transparency".to_string(), PropertyValue::Float(0.0));
+            props.insert("Enabled".to_string(), PropertyValue::Bool(true));
+        }
+        "UIGradient" => {
+            props.insert("Color".to_string(), PropertyValue::Color3(Color3::WHITE));
+            props.insert("Transparency".to_string(), PropertyValue::Float(0.0));
+            props.insert("Rotation".to_string(), PropertyValue::Float(0.0));
+            props.insert("Enabled".to_string(), PropertyValue::Bool(true));
+        }
+        "UIScale" => {
+            props.insert("Scale".to_string(), PropertyValue::Float(1.0));
+        }
+        "UIAspectRatioConstraint" => {
+            props.insert("AspectRatio".to_string(), PropertyValue::Float(1.0));
+            props.insert(
+                "DominantAxis".to_string(),
+                PropertyValue::String("Width".to_string()),
+            );
+        }
+        "UISizeConstraint" => {
+            props.insert("MinSize".to_string(), PropertyValue::Vector2(Vector2::ZERO));
+            props.insert(
+                "MaxSize".to_string(),
+                PropertyValue::Vector2(Vector2::new(f32::INFINITY, f32::INFINITY)),
+            );
+        }
+        "UITextSizeConstraint" => {
+            props.insert("MinTextSize".to_string(), PropertyValue::Int(1));
+            props.insert("MaxTextSize".to_string(), PropertyValue::Int(100));
         }
         _ => {}
     }

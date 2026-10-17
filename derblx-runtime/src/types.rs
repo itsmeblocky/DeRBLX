@@ -1082,6 +1082,7 @@ pub enum PropertyValue {
     CFrame(CFrame),
     Color3(Color3),
     BrickColor(BrickColor),
+    UDim(UDim),
     UDim2(UDim2),
     NumberRange(NumberRange),
     PhysicalProperties(PhysicalProperties),
@@ -1149,6 +1150,13 @@ impl PropertyValue {
     pub fn as_cframe(&self) -> Option<CFrame> {
         match self {
             Self::CFrame(cf) => Some(*cf),
+            _ => None,
+        }
+    }
+
+    pub fn as_udim(&self) -> Option<UDim> {
+        match self {
+            Self::UDim(u) => Some(*u),
             _ => None,
         }
     }
@@ -1247,6 +1255,12 @@ impl From<Color3> for PropertyValue {
 impl From<CFrame> for PropertyValue {
     fn from(v: CFrame) -> Self {
         Self::CFrame(v)
+    }
+}
+
+impl From<UDim> for PropertyValue {
+    fn from(v: UDim) -> Self {
+        Self::UDim(v)
     }
 }
 

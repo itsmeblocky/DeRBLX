@@ -5,6 +5,7 @@ pub mod physics_report;
 pub mod services;
 pub mod signal;
 pub mod types;
+pub mod ui_renderer;
 
 pub use datamodel::DataModel;
 pub use instance::{Instance, InstanceTree};
@@ -13,6 +14,10 @@ pub use physics_report::{PhysicsParitySummary, StudioPhysicsReport};
 pub use services::*;
 pub use signal::{RBXScriptConnection, RBXScriptSignal};
 pub use types::*;
+pub use ui_renderer::{
+    ClipRect, GuiInteractiveSignals, ResolvedGuiNode, SoftwareFramebuffer, TextXAlignment,
+    TextYAlignment, UiDrawCommand, UiRenderer, ZIndexBehavior,
+};
 
 #[cfg(test)]
 mod tests {
@@ -309,5 +314,157 @@ mod tests {
             "Parity summary exceeded tolerance: {:?}",
             summary
         );
+    }
+
+    #[test]
+    fn test_ui_layout_list_grid_padding_hit_test_and_framebuffer() {
+        let mut game = DataModel::new();
+        let sgui_service = game.starter_gui.instance_id;
+
+        // Create ScreenGui (IgnoreGuiInset = true for 1920x1080 full screen)
+        let screen_gui = game.instance_new("ScreenGui", Some(sgui_service));
+        game.set_property(screen_gui, "IgnoreGuiInset", PropertyValue::Bool(true));
+
+        // Create centered 400x300 Frame using AnchorPoint (0.5, 0.5) at scale (0.5, 0.5)
+        let panel = game.instance_new("Frame", Some(screen_gui));
+        game.set_property(panel, "Name", PropertyValue::from("MainPanel"));
+        game.set_property(
+            panel,
+            "AnchorPoint",
+            PropertyValue::Vector2(Vector2::new(0.5, 0.5)),
+        );
+        game.set_property(
+            panel,
+            "Position",
+            PropertyValue::UDim2(UDim2::from_scale(0.5, 0.5)),
+        );
+        game.set_property(
+            panel,
+            "Size",
+            PropertyValue::UDim2(UDim2::from_offset(400, 300)),
+        );
+        game.set_property(
+            panel,
+            "BackgroundColor3",
+            PropertyValue::Color3(Color3::from_rgb(35, 39, 46)),
+        );
+
+        // Attach UICorner (12px), UIStroke (2px), and UIPadding (10px all around)
+        let corner = game.instance_new("UICorner", Some(panel));
+        game.set_property(corner, "CornerRadius", PropertyValue::UDim(UDim::new(0.0, 12)));
+        let stroke = game.instance_new("UIStroke", Some(panel));
+        game.set_property(stroke, "Thickness", PropertyValue::Float(2.0));
+        game.set_property(
+            stroke,
+            "Color",
+            PropertyValue::Color3(Color3::from_rgb(88, 166, 255)),
+        );
+        let padding = game.instance_new("UIPadding", Some(panel));
+        game.set_property(padding, "PaddingTop", PropertyValue::UDim(UDim::new(0.0, 10)));
+        game.set_property(padding, "PaddingLeft", PropertyValue::UDim(UDim::new(0.0, 10)));
+        game.set_property(padding, "PaddingRight", PropertyValue::UDim(UDim::new(0.0, 10)));
+        game.set_property(
+            padding,
+            "PaddingBottom",
+            PropertyValue::UDim(UDim::new(0.0, 10)),
+        );
+
+        // Attach UIListLayout with 8px vertical padding
+        let list_layout = game.instance_new("UIListLayout", Some(panel));
+        game.set_property(list_layout, "Padding", PropertyValue::UDim(UDim::new(0.0, 8)));
+
+        // Add Title TextLabel (LayoutOrder = 1) and Play TextButton (LayoutOrder = 2)
+        let title = game.instance_new("TextLabel", Some(panel));
+        game.set_property(title, "LayoutOrder", PropertyValue::Int(1));
+        game.set_property(
+            title,
+            "Size",
+            PropertyValue::UDim2(UDim2::new(1.0, 0, 0.0, 40)),
+        );
+        game.set_property(title, "Text", PropertyValue::from("DERBLX STUDIO"));
+        game.set_property(
+            title,
+            "TextColor3",
+            PropertyValue::Color3(Color3::from_rgb(255, 255, 255)),
+        );
+
+        let play_btn = game.instance_new("TextButton", Some(panel));
+        game.set_property(play_btn, "LayoutOrder", PropertyValue::Int(2));
+        game.set_property(
+            play_btn,
+            "Size",
+            PropertyValue::UDim2(UDim2::new(1.0, 0, 0.0, 50)),
+        );
+        game.set_property(play_btn, "Text", PropertyValue::from("PLAY"));
+        game.set_property(
+            play_btn,
+            "BackgroundColor3",
+            PropertyValue::Color3(Color3::from_rgb(0, 162, 255)),
+        );
+
+        // Step UI layout solver
+        game.step_ui();
+
+        // Panel should be at (960 - 200, 540 - 150) = (760, 390) with size (400, 300)
+        let panel_pos = game
+            .get_property(panel, "AbsolutePosition")
+            .and_then(|v| v.as_vector2())
+            .unwrap();
+        let panel_size = game
+            .get_property(panel, "AbsoluteSize")
+            .and_then(|v| v.as_vector2())
+            .unwrap();
+        assert_eq!(panel_pos, Vector2::new(760.0, 390.0));
+        assert_eq!(panel_size, Vector2::new(400.0, 300.0));
+
+        // Title should start at inner origin (760 + 10, 390 + 10) = (770, 400), size (380, 40)
+        let title_pos = game
+            .get_property(title, "AbsolutePosition")
+            .and_then(|v| v.as_vector2())
+            .unwrap();
+        let title_size = game
+            .get_property(title, "AbsoluteSize")
+            .and_then(|v| v.as_vector2())
+            .unwrap();
+        assert_eq!(title_pos, Vector2::new(770.0, 400.0));
+        assert_eq!(title_size, Vector2::new(380.0, 40.0));
+
+        // Play button should be placed after Title + 8px padding: (770, 448), size (380, 50)
+        let btn_pos = game
+            .get_property(play_btn, "AbsolutePosition")
+            .and_then(|v| v.as_vector2())
+            .unwrap();
+        assert_eq!(btn_pos, Vector2::new(770.0, 448.0));
+
+        // UIListLayout AbsoluteContentSize should be (380, 40 + 8 + 50) = (380, 98)
+        let content_size = game
+            .get_property(list_layout, "AbsoluteContentSize")
+            .and_then(|v| v.as_vector2())
+            .unwrap();
+        assert_eq!(content_size, Vector2::new(380.0, 98.0));
+
+        // Hit-testing at (960, 470) should hit PlayButton on top of MainPanel
+        let hits = game.get_gui_objects_at_position(960.0, 470.0);
+        assert_eq!(hits.first().copied(), Some(play_btn));
+        assert!(hits.contains(&panel));
+
+        // Connect Activated signal on PlayButton and simulate click
+        let clicked = Arc::new(Mutex::new(false));
+        let clicked_clone = Arc::clone(&clicked);
+        game.ui_renderer
+            .signals_for(play_btn)
+            .activated
+            .connect(move |_| {
+                *clicked_clone.lock().unwrap() = true;
+            });
+        let target = game.click_ui(960.0, 470.0);
+        assert_eq!(target, Some(play_btn));
+        assert!(*clicked.lock().unwrap());
+
+        // Render to SoftwareFramebuffer and verify pixels are drawn
+        let fb = game.render_ui_framebuffer(1920, 1080);
+        assert!(fb.non_transparent_pixel_count() > 50_000);
+        let center_px = fb.get_pixel(960, 470).unwrap();
+        assert_eq!(center_px[3], 255);
     }
 }

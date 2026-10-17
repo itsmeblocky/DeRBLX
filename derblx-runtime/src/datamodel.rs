@@ -2,6 +2,7 @@ use crate::instance::InstanceTree;
 use crate::services::*;
 use crate::signal::RBXScriptSignal;
 use crate::types::{CFrame, Color3, InstanceId, PropertyValue, Vector2, Vector3};
+use crate::ui_renderer::{SoftwareFramebuffer, UiDrawCommand, UiRenderer};
 use derblx_parser::{ParsedInstance, ParsedProperty, RbxlxDocument};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -61,6 +62,7 @@ pub struct DataModel {
     pub insert_service: InsertService,
     pub selection: Selection,
     pub change_history_service: ChangeHistoryService,
+    pub ui_renderer: UiRenderer,
 
     pub loaded: RBXScriptSignal<()>,
     pub service_added: RBXScriptSignal<InstanceId>,
@@ -197,6 +199,7 @@ impl DataModel {
             insert_service: InsertService::new(insert_id),
             selection: Selection::new(sel_id),
             change_history_service: ChangeHistoryService::new(chs_id),
+            ui_renderer: UiRenderer::default(),
             loaded: RBXScriptSignal::new("Loaded"),
             service_added: RBXScriptSignal::new("ServiceAdded"),
             close_callbacks: Vec::new(),
@@ -424,7 +427,62 @@ impl DataModel {
         self.tween_service.step_tweens(dt, &mut self.tree);
         self.debris.step_debris(dt, &mut self.tree);
         self.sound_service.step_sounds(dt);
+        self.step_ui();
         self.run_service.step_post_physics(dt);
+    }
+
+    /// Runs the 2D/3D-projected UI layout solver across all `ScreenGui`, `BillboardGui`, and
+    /// `SurfaceGui` containers, updating `AbsolutePosition`, `AbsoluteSize`, `AbsoluteRotation`,
+    /// and `AbsoluteContentSize` on the `InstanceTree` and rebuilding the draw command list.
+    pub fn step_ui(&mut self) -> &[UiDrawCommand] {
+        let (cam_cf, cam_fov, viewport) = self
+            .workspace
+            .current_camera
+            .and_then(|cid| self.tree.get(cid))
+            .map(|c| {
+                let cf = c
+                    .get_property("CFrame")
+                    .and_then(|v| v.as_cframe())
+                    .unwrap_or(CFrame::new(0.0, 10.0, 20.0));
+                let fov = c
+                    .get_property("FieldOfView")
+                    .and_then(|v| v.as_f32())
+                    .unwrap_or(70.0);
+                let vp = c
+                    .get_property("ViewportSize")
+                    .and_then(|v| v.as_vector2())
+                    .unwrap_or(Vector2::new(1920.0, 1080.0));
+                (cf, fov, vp)
+            })
+            .unwrap_or((
+                CFrame::new(0.0, 10.0, 20.0),
+                70.0,
+                Vector2::new(1920.0, 1080.0),
+            ));
+
+        let (top_inset, _) = self.gui_service.get_gui_inset();
+        self.ui_renderer.viewport_size = viewport;
+        self.ui_renderer.topbar_inset = top_inset;
+        self.ui_renderer
+            .layout_and_build_draw_list(&mut self.tree, cam_cf, cam_fov)
+    }
+
+    /// Returns all visible `GuiObject` instances at `(x, y)` in front-to-back Z-order.
+    pub fn get_gui_objects_at_position(&mut self, x: f32, y: f32) -> Vec<InstanceId> {
+        self.step_ui();
+        self.ui_renderer.get_gui_objects_at_position(x, y)
+    }
+
+    /// Dispatches a pointer click at `(x, y)` to the top-most interactive `GuiButton` or `TextBox`.
+    pub fn click_ui(&mut self, x: f32, y: f32) -> Option<InstanceId> {
+        self.step_ui();
+        self.ui_renderer.process_click(&self.tree, x, y)
+    }
+
+    /// Rasterizes the current UI draw list into an RGBA8 `SoftwareFramebuffer`.
+    pub fn render_ui_framebuffer(&mut self, width: u32, height: u32) -> SoftwareFramebuffer {
+        self.step_ui();
+        self.ui_renderer.render_to_framebuffer(width, height)
     }
 
     pub fn bind_to_close<F>(&mut self, callback: F)
