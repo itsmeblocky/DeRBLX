@@ -1,15 +1,20 @@
-use derblx_api_catalog::{ApiCatalog, importer::CatalogImporter};
+use derblx_api_catalog::{importer::CatalogImporter, ApiCatalog};
 use derblx_parser::RbxlxParser;
-use derblx_runtime::{
-    ALL_SERVICE_NAMES, Color3, DataModel, LuauRuntime, PropertyValue, StudioPhysicsReport, UDim,
-    UDim2, Vector2,
-};
+use derblx_renderer::{run_place_window, SceneMeshBatch, Software3dRenderer, WindowConfig};
+use derblx_runtime::{ALL_SERVICE_NAMES, DataModel, LuauRuntime, StudioPhysicsReport};
 use std::env;
 use std::fs;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    let headless = args.iter().any(|a| a == "--headless");
+    let positional_args: Vec<&String> = args
+        .iter()
+        .skip(1)
+        .filter(|a| !a.starts_with("--"))
+        .collect();
 
     let catalog = ApiCatalog::builtin_roblox_catalog();
     let report = CatalogImporter::validate(&catalog);
@@ -33,20 +38,42 @@ fn main() {
     }
 
     let datamodel = Arc::new(Mutex::new(DataModel::new()));
+    let mut loaded_place_name: Option<String> = None;
 
-    if let Some(path) = args.get(1) {
+    let input_path = positional_args
+        .first()
+        .map(|s| s.as_str())
+        .or_else(|| {
+            if Path::new("DemoPlace.rbxlx").exists() {
+                Some("DemoPlace.rbxlx")
+            } else {
+                None
+            }
+        });
+
+    if let Some(path) = input_path {
         if path.ends_with(".rbxlx") {
             match RbxlxParser::parse_file(path) {
                 Ok(doc) => {
                     if let Ok(mut dm) = datamodel.lock() {
                         let loaded = dm.load_rbxlx(&doc);
                         println!(
-                            "Loaded .rbxlx place '{}' ({} top-level items, {} total instances)",
+                            "Loaded .rbxlx place '{}' ({} top-level services/items, {} total instances, {} 3D parts)",
                             path,
                             loaded.len(),
-                            dm.tree.len()
+                            dm.tree.len(),
+                            dm.workspace.parts.len()
                         );
                     }
+                    let mut vm = LuauRuntime::new(Arc::clone(&datamodel));
+                    let script_results = vm.run_place_scripts();
+                    for (script_name, res) in script_results {
+                        match res {
+                            Ok(_) => println!("Executed place script '{}'", script_name),
+                            Err(err) => eprintln!("Error in place script '{}': {}", script_name, err),
+                        }
+                    }
+                    loaded_place_name = Some(path.to_string());
                 }
                 Err(err) => {
                     eprintln!("Error loading {}: {}", path, err);
@@ -64,69 +91,68 @@ fn main() {
                 Err(err) => eprintln!("Failed to read script '{}': {}", path, err),
             }
         }
-    } else if let Ok(source) = fs::read_to_string("PhysicsConfigurator.lua") {
-        let mut vm = LuauRuntime::new(Arc::clone(&datamodel));
-        if let Ok(ret) = vm.execute(&source) {
-            println!(
-                "Executed PhysicsConfigurator.lua (Gravity = {})",
-                ret.display_string()
-            );
+    }
+
+    if loaded_place_name.is_none() {
+        if let Ok(source) = fs::read_to_string("PhysicsConfigurator.lua") {
+            let mut vm = LuauRuntime::new(Arc::clone(&datamodel));
+            if let Ok(ret) = vm.execute(&source) {
+                println!(
+                    "Executed PhysicsConfigurator.lua (Gravity = {})",
+                    ret.display_string()
+                );
+            }
         }
     }
 
-    if let Ok(mut dm) = datamodel.lock() {
-        let sgui_service = dm.starter_gui.instance_id;
-        let hud = dm.instance_new("ScreenGui", Some(sgui_service));
-        dm.set_property(hud, "Name", PropertyValue::from("MainHUD"));
-        let panel = dm.instance_new("Frame", Some(hud));
-        dm.set_property(
-            panel,
-            "AnchorPoint",
-            PropertyValue::Vector2(Vector2::new(0.5, 0.5)),
+    if !headless {
+        let title = match &loaded_place_name {
+            Some(place) => format!("DeRBLX Player - {} (wgpu: DX12 / Metal / Vulkan)", place),
+            None => "DeRBLX Player (wgpu: DX12 / Metal / Vulkan)".to_string(),
+        };
+        let config = WindowConfig {
+            title,
+            width: 1280,
+            height: 720,
+            target_fps: 60,
+        };
+        println!(
+            "Opening native cross-platform 3D + 2D window ({}x{}) [WASD/QE move, Right-Click look, Scroll zoom, Left-Click UI]...",
+            config.width, config.height
         );
-        dm.set_property(
-            panel,
-            "Position",
-            PropertyValue::UDim2(UDim2::from_scale(0.5, 0.5)),
-        );
-        dm.set_property(
-            panel,
-            "Size",
-            PropertyValue::UDim2(UDim2::from_offset(360, 220)),
-        );
-        let corner = dm.instance_new("UICorner", Some(panel));
-        dm.set_property(corner, "CornerRadius", PropertyValue::UDim(UDim::new(0.0, 10)));
-        let stroke = dm.instance_new("UIStroke", Some(panel));
-        dm.set_property(stroke, "Thickness", PropertyValue::Float(2.0));
-        let layout = dm.instance_new("UIListLayout", Some(panel));
-        dm.set_property(layout, "Padding", PropertyValue::UDim(UDim::new(0.0, 6)));
-        let label = dm.instance_new("TextLabel", Some(panel));
-        dm.set_property(label, "Size", PropertyValue::UDim2(UDim2::new(1.0, 0, 0.0, 36)));
-        dm.set_property(label, "Text", PropertyValue::from("DERBLX UI ENGINE"));
-        let button = dm.instance_new("TextButton", Some(panel));
-        dm.set_property(button, "Size", PropertyValue::UDim2(UDim2::new(1.0, 0, 0.0, 44)));
-        dm.set_property(button, "Text", PropertyValue::from("START"));
-        dm.set_property(
-            button,
-            "BackgroundColor3",
-            PropertyValue::Color3(Color3::from_rgb(0, 162, 255)),
-        );
+        if let Err(window_err) = run_place_window(Arc::clone(&datamodel), config) {
+            eprintln!(
+                "Native window unavailable ({}); falling back to headless 3D + 2D software renderer...",
+                window_err
+            );
+            run_headless_simulation(&datamodel);
+        }
+    } else {
+        run_headless_simulation(&datamodel);
+    }
+}
 
+fn run_headless_simulation(datamodel: &Arc<Mutex<DataModel>>) {
+    if let Ok(mut dm) = datamodel.lock() {
         println!(
             "Registered Roblox Services ({}): {}",
             ALL_SERVICE_NAMES.len(),
             ALL_SERVICE_NAMES.join(", ")
         );
-        for _ in 0..10 {
+        for _ in 0..30 {
             dm.step(1.0 / 60.0);
         }
-        let fb = dm.render_ui_framebuffer(1920, 1080);
+        let mesh_batch = SceneMeshBatch::build_from_datamodel(&dm);
+        let fb = Software3dRenderer::render_place(&mut dm, 1280, 720);
+        let out_file = "place_render.ppm";
+        let _ = fb.save_ppm(out_file);
         println!(
-            "Simulation stepped 10 frames | DistributedGameTime={:.3}s | Instances={} | UI DrawCommands={} | UI RasterizedPixels={}",
+            "Headless Simulation stepped 30 frames | DistributedGameTime={:.3}s | Instances={} | 3D Triangles={} | UI DrawCommands={} | Saved 3D+2D frame to '{}'",
             dm.workspace.distributed_game_time,
             dm.tree.len(),
+            mesh_batch.total_triangles(),
             dm.ui_renderer.draw_commands.len(),
-            fb.non_transparent_pixel_count()
+            out_file
         );
     }
 }

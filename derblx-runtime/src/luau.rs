@@ -187,6 +187,51 @@ impl LuauRuntime {
         self.globals.get(name)
     }
 
+    /// Discovers and executes all enabled `Script` and `LocalScript` instances in the `DataModel`.
+    pub fn run_place_scripts(&mut self) -> Vec<(String, Result<LuaValue, String>)> {
+        let scripts_to_run: Vec<(InstanceId, String, String)> = {
+            let Ok(dm) = self.datamodel.lock() else {
+                return Vec::new();
+            };
+            let mut list = Vec::new();
+            for id in dm.tree.get_descendants(dm.root_id()) {
+                let Some(inst) = dm.tree.get(id) else {
+                    continue;
+                };
+                if inst.class_name != "Script" && inst.class_name != "LocalScript" {
+                    continue;
+                }
+                let disabled = inst
+                    .get_property("Disabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                if disabled {
+                    continue;
+                }
+                let source = inst
+                    .get_property("Source")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if source.is_empty() {
+                    continue;
+                }
+                let full_name = dm.tree.get_full_name(id);
+                list.push((id, full_name, source));
+            }
+            list
+        };
+
+        let mut results = Vec::with_capacity(scripts_to_run.len());
+        for (script_id, full_name, source) in scripts_to_run {
+            self.set_global("script", LuaValue::Instance(script_id));
+            let res = self.execute(&source);
+            results.push((full_name, res));
+        }
+        results
+    }
+
     pub fn execute(&mut self, script_source: &str) -> Result<LuaValue, String> {
         let mut last_value = LuaValue::Nil;
         for raw_line in script_source.lines() {

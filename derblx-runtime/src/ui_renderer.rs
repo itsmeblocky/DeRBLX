@@ -1547,6 +1547,30 @@ impl SoftwareFramebuffer {
         self.pixels.iter().filter(|p| p[3] > 0).count()
     }
 
+    pub fn to_rgba_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.pixels.len() * 4);
+        for px in &self.pixels {
+            out.extend_from_slice(px);
+        }
+        out
+    }
+
+    pub fn save_ppm<P: AsRef<std::path::Path>>(&self, path: P) -> Result<(), String> {
+        use std::io::Write;
+        let mut file = std::fs::File::create(path.as_ref())
+            .map_err(|e| format!("Failed to create PPM {:?}: {e}", path.as_ref()))?;
+        write!(file, "P6\n{} {}\n255\n", self.width, self.height)
+            .map_err(|e| format!("Failed to write PPM header: {e}"))?;
+        let mut rgb = Vec::with_capacity(self.pixels.len() * 3);
+        for px in &self.pixels {
+            rgb.push(px[0]);
+            rgb.push(px[1]);
+            rgb.push(px[2]);
+        }
+        file.write_all(&rgb)
+            .map_err(|e| format!("Failed to write PPM data: {e}"))
+    }
+
     pub fn execute_draw_commands(&mut self, commands: &[UiDrawCommand]) {
         self.clip_stack.clear();
         let full_screen = ClipRect::new(0.0, 0.0, self.width as f32, self.height as f32);
@@ -1748,7 +1772,7 @@ impl SoftwareFramebuffer {
         }
     }
 
-    fn blend_pixel(&mut self, x: u32, y: u32, src_color: Color3, src_alpha: f32) {
+    pub fn blend_pixel(&mut self, x: u32, y: u32, src_color: Color3, src_alpha: f32) {
         let idx = (y as usize) * (self.width as usize) + (x as usize);
         let Some(dst) = self.pixels.get_mut(idx) else {
             return;

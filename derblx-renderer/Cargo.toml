@@ -1,0 +1,16 @@
+[package]
+name = "derblx-renderer"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform winit + wgpu 3D & 2D UI renderer for DeRBLX (Windows, macOS, Linux)"
+
+[dependencies]
+derblx-runtime = { path = "../derblx-runtime" }
+winit = "0.29"
+wgpu = "0.19"
+pollster = "0.3"
+bytemuck = { version = "1.14", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+
+[dev-dependencies]
+derblx-parser = { path = "../derblx-parser" }

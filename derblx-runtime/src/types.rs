@@ -385,6 +385,22 @@ impl BrickColor {
             },
         }
     }
+
+    pub fn from_number(number: u16) -> Self {
+        match number {
+            1 => Self::from_name("White"),
+            21 => Self::from_name("Bright red"),
+            23 => Self::from_name("Bright blue"),
+            24 => Self::from_name("Bright yellow"),
+            28 => Self::from_name("Bright green"),
+            1003 => Self::from_name("Really black"),
+            _ => Self {
+                number: number as u32,
+                name: "Medium stone grey".to_string(),
+                color: Color3::from_rgb(163, 162, 165),
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
