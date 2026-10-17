@@ -1,6 +1,6 @@
 use derblx_api_catalog::{ApiCatalog, importer::CatalogImporter};
 use derblx_parser::RbxlxParser;
-use derblx_runtime::{ALL_SERVICE_NAMES, DataModel, LuauRuntime};
+use derblx_runtime::{ALL_SERVICE_NAMES, DataModel, LuauRuntime, StudioPhysicsReport};
 use std::env;
 use std::fs;
 use std::sync::{Arc, Mutex};
@@ -14,6 +14,20 @@ fn main() {
         "DeRBLX Engine Runtime | API Catalog v{} ({} classes, {} services, valid={})",
         catalog.version, report.total_classes, report.total_services, report.is_valid
     );
+
+    if let Ok(studio_report) = StudioPhysicsReport::from_file("physics_report_studio.json") {
+        let parity = studio_report.verify_against_rust_engine();
+        println!(
+            "1:1 Roblox Studio PGS Physics Parity | Materials={}/{} | MaxFreeFallErr={:.6} | MaxShapeMassErr={:.6} | MaxImpulseAngErr={:.6} | MaxSpringErr={:.5} | AllPass={}",
+            parity.materials_matched,
+            parity.materials_total,
+            parity.max_free_fall_pos_error,
+            parity.max_shape_mass_error,
+            parity.max_impulse_angular_error,
+            parity.max_spring_pos_error,
+            parity.all_within_tolerance
+        );
+    }
 
     let datamodel = Arc::new(Mutex::new(DataModel::new()));
 

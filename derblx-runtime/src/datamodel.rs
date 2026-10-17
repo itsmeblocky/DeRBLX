@@ -419,7 +419,8 @@ impl DataModel {
 
     pub fn step(&mut self, dt: f64) {
         self.run_service.step_pre_physics(dt);
-        self.workspace.step_physics(dt, &mut self.tree);
+        self.workspace
+            .step_physics_with_service(dt, &mut self.tree, Some(&self.physics_service));
         self.tween_service.step_tweens(dt, &mut self.tree);
         self.debris.step_debris(dt, &mut self.tree);
         self.sound_service.step_sounds(dt);

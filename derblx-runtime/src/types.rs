@@ -190,6 +190,74 @@ impl CFrame {
         Vector3::new(-self.rotation[2], -self.rotation[5], -self.rotation[8])
     }
 
+    pub fn from_euler_angles_xyz(rx: f32, ry: f32, rz: f32) -> Self {
+        let (sx, cx) = rx.sin_cos();
+        let (sy, cy) = ry.sin_cos();
+        let (sz, cz) = rz.sin_cos();
+
+        Self {
+            position: Vector3::ZERO,
+            rotation: [
+                cy * cz,
+                -cy * sz,
+                sy,
+                sx * sy * cz + cx * sz,
+                -sx * sy * sz + cx * cz,
+                -sx * cy,
+                -cx * sy * cz + sx * sz,
+                cx * sy * sz + sx * cz,
+                cx * cy,
+            ],
+        }
+    }
+
+    pub fn vector_to_world_space(&self, v: Vector3) -> Vector3 {
+        Vector3::new(
+            self.rotation[0] * v.x + self.rotation[1] * v.y + self.rotation[2] * v.z,
+            self.rotation[3] * v.x + self.rotation[4] * v.y + self.rotation[5] * v.z,
+            self.rotation[6] * v.x + self.rotation[7] * v.y + self.rotation[8] * v.z,
+        )
+    }
+
+    pub fn vector_to_object_space(&self, v: Vector3) -> Vector3 {
+        Vector3::new(
+            self.rotation[0] * v.x + self.rotation[3] * v.y + self.rotation[6] * v.z,
+            self.rotation[1] * v.x + self.rotation[4] * v.y + self.rotation[7] * v.z,
+            self.rotation[2] * v.x + self.rotation[5] * v.y + self.rotation[8] * v.z,
+        )
+    }
+
+    pub fn point_to_world_space(&self, p: Vector3) -> Vector3 {
+        self.position + self.vector_to_world_space(p)
+    }
+
+    pub fn point_to_object_space(&self, p: Vector3) -> Vector3 {
+        self.vector_to_object_space(p - self.position)
+    }
+
+    pub fn from_axis_angle(axis: Vector3, angle_rad: f32) -> Self {
+        let u = axis.unit();
+        if u.magnitude() < 1e-6 || angle_rad.abs() < 1e-8 {
+            return Self::IDENTITY;
+        }
+        let (s, c) = angle_rad.sin_cos();
+        let t = 1.0 - c;
+        Self {
+            position: Vector3::ZERO,
+            rotation: [
+                t * u.x * u.x + c,
+                t * u.x * u.y - s * u.z,
+                t * u.x * u.z + s * u.y,
+                t * u.x * u.y + s * u.z,
+                t * u.y * u.y + c,
+                t * u.y * u.z - s * u.x,
+                t * u.x * u.z - s * u.y,
+                t * u.y * u.z + s * u.x,
+                t * u.z * u.z + c,
+            ],
+        }
+    }
+
     pub fn lerp(&self, goal: &Self, alpha: f32) -> Self {
         let mut rot = [0.0f32; 9];
         for i in 0..9 {
@@ -197,6 +265,29 @@ impl CFrame {
         }
         Self {
             position: self.position.lerp(goal.position, alpha),
+            rotation: rot,
+        }
+    }
+}
+
+impl Mul for CFrame {
+    type Output = Self;
+    fn mul(self, rhs: Self) -> Self::Output {
+        let a = &self.rotation;
+        let b = &rhs.rotation;
+        let rot = [
+            a[0] * b[0] + a[1] * b[3] + a[2] * b[6],
+            a[0] * b[1] + a[1] * b[4] + a[2] * b[7],
+            a[0] * b[2] + a[1] * b[5] + a[2] * b[8],
+            a[3] * b[0] + a[4] * b[3] + a[5] * b[6],
+            a[3] * b[1] + a[4] * b[4] + a[5] * b[7],
+            a[3] * b[2] + a[4] * b[5] + a[5] * b[8],
+            a[6] * b[0] + a[7] * b[3] + a[8] * b[6],
+            a[6] * b[1] + a[7] * b[4] + a[8] * b[7],
+            a[6] * b[2] + a[7] * b[5] + a[8] * b[8],
+        ];
+        Self {
+            position: self.point_to_world_space(rhs.position),
             rotation: rot,
         }
     }
@@ -413,34 +504,228 @@ pub struct RaycastResult {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Material {
-    Plastic,
-    SmoothPlastic,
-    Wood,
-    Slate,
+    Air,
+    Asphalt,
+    Basalt,
+    Brick,
+    Cardboard,
+    Carpet,
+    CeramicTiles,
+    ClayRoofTiles,
+    Cobblestone,
     Concrete,
     CorrodedMetal,
+    CrackedLava,
     DiamondPlate,
-    Foil,
-    Grass,
-    Ice,
-    Marble,
-    Granite,
-    Brick,
-    Pebble,
-    Sand,
     Fabric,
-    Metal,
-    WoodPlanks,
-    Cobblestone,
-    Neon,
-    Glass,
+    Foil,
     ForceField,
+    Glacier,
+    Glass,
+    Granite,
+    Grass,
+    Ground,
+    Ice,
+    LeafyGrass,
+    Leather,
+    Limestone,
+    Marble,
+    Metal,
+    Mud,
+    Neon,
+    Pavement,
+    Pebble,
+    Plaster,
+    Plastic,
+    Rock,
+    RoofShingles,
+    Rubber,
+    Salt,
+    Sand,
+    Sandstone,
+    Slate,
+    SmoothPlastic,
+    Snow,
     Water,
+    Wood,
+    WoodPlanks,
 }
 
 impl Default for Material {
     fn default() -> Self {
         Self::Plastic
+    }
+}
+
+impl Material {
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "Air" => Self::Air,
+            "Asphalt" => Self::Asphalt,
+            "Basalt" => Self::Basalt,
+            "Brick" => Self::Brick,
+            "Cardboard" => Self::Cardboard,
+            "Carpet" => Self::Carpet,
+            "CeramicTiles" => Self::CeramicTiles,
+            "ClayRoofTiles" => Self::ClayRoofTiles,
+            "Cobblestone" => Self::Cobblestone,
+            "Concrete" => Self::Concrete,
+            "CorrodedMetal" => Self::CorrodedMetal,
+            "CrackedLava" => Self::CrackedLava,
+            "DiamondPlate" => Self::DiamondPlate,
+            "Fabric" => Self::Fabric,
+            "Foil" => Self::Foil,
+            "ForceField" => Self::ForceField,
+            "Glacier" => Self::Glacier,
+            "Glass" => Self::Glass,
+            "Granite" => Self::Granite,
+            "Grass" => Self::Grass,
+            "Ground" => Self::Ground,
+            "Ice" => Self::Ice,
+            "LeafyGrass" => Self::LeafyGrass,
+            "Leather" => Self::Leather,
+            "Limestone" => Self::Limestone,
+            "Marble" => Self::Marble,
+            "Metal" => Self::Metal,
+            "Mud" => Self::Mud,
+            "Neon" => Self::Neon,
+            "Pavement" => Self::Pavement,
+            "Pebble" => Self::Pebble,
+            "Plaster" => Self::Plaster,
+            "Plastic" => Self::Plastic,
+            "Rock" => Self::Rock,
+            "RoofShingles" => Self::RoofShingles,
+            "Rubber" => Self::Rubber,
+            "Salt" => Self::Salt,
+            "Sand" => Self::Sand,
+            "Sandstone" => Self::Sandstone,
+            "Slate" => Self::Slate,
+            "SmoothPlastic" => Self::SmoothPlastic,
+            "Snow" => Self::Snow,
+            "Water" => Self::Water,
+            "Wood" => Self::Wood,
+            "WoodPlanks" => Self::WoodPlanks,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PhysicalProperties {
+    pub density: f32,
+    pub friction: f32,
+    pub elasticity: f32,
+    pub friction_weight: f32,
+    pub elasticity_weight: f32,
+}
+
+impl Default for PhysicalProperties {
+    fn default() -> Self {
+        Self::from_material(Material::Plastic)
+    }
+}
+
+impl PhysicalProperties {
+    pub const fn new(
+        density: f32,
+        friction: f32,
+        elasticity: f32,
+        friction_weight: f32,
+        elasticity_weight: f32,
+    ) -> Self {
+        Self {
+            density: if density < 0.01 { 0.01 } else { density },
+            friction: if friction < 0.0 {
+                0.0
+            } else if friction > 2.0 {
+                2.0
+            } else {
+                friction
+            },
+            elasticity: if elasticity < 0.0 {
+                0.0
+            } else if elasticity > 1.0 {
+                1.0
+            } else {
+                elasticity
+            },
+            friction_weight: if friction_weight < 0.01 {
+                0.01
+            } else {
+                friction_weight
+            },
+            elasticity_weight: if elasticity_weight < 0.01 {
+                0.01
+            } else {
+                elasticity_weight
+            },
+        }
+    }
+
+    /// Exact 1:1 PhysicalProperties lookup table calibrated directly from Roblox Studio PGS.
+    pub const fn from_material(material: Material) -> Self {
+        match material {
+            Material::Air => Self::new(0.01, 0.01, 0.01, 1.0, 1.0),
+            Material::Asphalt => Self::new(2.36, 0.8, 0.2, 0.3, 1.0),
+            Material::Basalt => Self::new(2.691, 0.7, 0.15, 0.3, 1.0),
+            Material::Brick => Self::new(1.922, 0.8, 0.15, 0.3, 1.0),
+            Material::Cardboard => Self::new(0.7, 0.5, 0.05, 1.0, 2.0),
+            Material::Carpet => Self::new(1.1, 0.4, 0.25, 1.0, 2.0),
+            Material::CeramicTiles => Self::new(2.4, 0.51, 0.2, 1.0, 1.0),
+            Material::ClayRoofTiles => Self::new(2.0, 0.51, 0.2, 1.0, 1.0),
+            Material::Cobblestone => Self::new(2.691, 0.5, 0.17, 1.0, 1.0),
+            Material::Concrete => Self::new(2.403, 0.7, 0.2, 0.3, 1.0),
+            Material::CorrodedMetal => Self::new(7.85, 0.7, 0.2, 1.0, 1.0),
+            Material::CrackedLava => Self::new(2.691, 0.65, 0.15, 1.0, 1.0),
+            Material::DiamondPlate => Self::new(7.85, 0.35, 0.25, 1.0, 1.0),
+            Material::Fabric => Self::new(0.7, 0.35, 0.05, 1.0, 1.0),
+            Material::Foil => Self::new(2.7, 0.4, 0.25, 1.0, 1.0),
+            Material::ForceField => Self::new(2.403, 0.25, 0.2, 1.0, 1.0),
+            Material::Glacier => Self::new(0.919, 0.05, 0.15, 2.0, 1.0),
+            Material::Glass => Self::new(2.403, 0.25, 0.2, 1.0, 1.0),
+            Material::Granite => Self::new(2.691, 0.4, 0.2, 1.0, 1.0),
+            Material::Grass => Self::new(0.9, 0.4, 0.1, 1.0, 1.5),
+            Material::Ground => Self::new(0.9, 0.45, 0.1, 1.0, 1.0),
+            Material::Ice => Self::new(0.919, 0.02, 0.15, 3.0, 1.0),
+            Material::LeafyGrass => Self::new(0.9, 0.4, 0.1, 2.0, 2.0),
+            Material::Leather => Self::new(0.86, 0.35, 0.25, 1.0, 1.0),
+            Material::Limestone => Self::new(2.691, 0.5, 0.15, 1.0, 1.0),
+            Material::Marble => Self::new(2.563, 0.2, 0.17, 1.0, 1.0),
+            Material::Metal => Self::new(7.85, 0.4, 0.25, 1.0, 1.0),
+            Material::Mud => Self::new(0.9, 0.3, 0.07, 3.0, 4.0),
+            Material::Neon => Self::new(0.7, 0.3, 0.2, 1.0, 1.0),
+            Material::Pavement => Self::new(2.691, 0.5, 0.17, 0.3, 1.0),
+            Material::Pebble => Self::new(2.403, 0.4, 0.17, 1.0, 1.5),
+            Material::Plaster => Self::new(0.75, 0.6, 0.2, 0.3, 1.0),
+            Material::Plastic => Self::new(0.7, 0.3, 0.5, 1.0, 1.0),
+            Material::Rock => Self::new(2.691, 0.5, 0.17, 1.0, 1.0),
+            Material::RoofShingles => Self::new(2.36, 0.8, 0.2, 0.3, 1.0),
+            Material::Rubber => Self::new(1.3, 1.5, 0.95, 3.0, 2.0),
+            Material::Salt => Self::new(2.165, 0.5, 0.05, 1.0, 1.0),
+            Material::Sand => Self::new(1.602, 0.5, 0.05, 5.0, 2.5),
+            Material::Sandstone => Self::new(2.691, 0.5, 0.15, 5.0, 1.0),
+            Material::Slate => Self::new(2.691, 0.4, 0.2, 1.0, 1.0),
+            Material::SmoothPlastic => Self::new(0.7, 0.2, 0.5, 1.0, 1.0),
+            Material::Snow => Self::new(0.9, 0.3, 0.03, 3.0, 4.0),
+            Material::Water => Self::new(1.0, 0.005, 0.01, 1.0, 1.0),
+            Material::Wood => Self::new(0.35, 0.48, 0.2, 1.0, 1.0),
+            Material::WoodPlanks => Self::new(0.35, 0.48, 0.2, 1.0, 1.0),
+        }
+    }
+
+    /// Roblox's exact weighted average formula for combined contact friction:
+    /// `(f1 * fw1 + f2 * fw2) / (fw1 + fw2)`
+    pub fn combine_friction(&self, other: &Self) -> f32 {
+        let denom = (self.friction_weight + other.friction_weight).max(1e-6);
+        (self.friction * self.friction_weight + other.friction * other.friction_weight) / denom
+    }
+
+    /// Roblox's exact weighted average formula for combined contact elasticity:
+    /// `(e1 * ew1 + e2 * ew2) / (ew1 + ew2)`
+    pub fn combine_elasticity(&self, other: &Self) -> f32 {
+        let denom = (self.elasticity_weight + other.elasticity_weight).max(1e-6);
+        (self.elasticity * self.elasticity_weight + other.elasticity * other.elasticity_weight)
+            / denom
     }
 }
 
@@ -451,6 +736,90 @@ pub enum PartType {
     Cylinder,
     Wedge,
     CornerWedge,
+}
+
+impl PartType {
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "Ball" => Self::Ball,
+            "Block" => Self::Block,
+            "Cylinder" => Self::Cylinder,
+            "Wedge" => Self::Wedge,
+            "CornerWedge" => Self::CornerWedge,
+            _ => return None,
+        })
+    }
+
+    /// Computes exact part volume in cubic studs matching Roblox Studio's native PGS geometry:
+    /// - Block: `x * y * z`
+    /// - Ball: sphere of radius `r = min(x, y, z) / 2` -> `(4/3) * pi * r^3`
+    /// - Cylinder: height `x`, radius `r = min(y, z) / 2` -> `pi * r^2 * x`
+    /// - Wedge: `0.5 * x * y * z`
+    /// - CornerWedge: `(1/3) * x * y * z`
+    pub fn volume(self, size: Vector3) -> f32 {
+        let sx = size.x.abs();
+        let sy = size.y.abs();
+        let sz = size.z.abs();
+        match self {
+            PartType::Block => sx * sy * sz,
+            PartType::Ball => {
+                let r = sx.min(sy).min(sz) * 0.5;
+                (4.0 / 3.0) * std::f32::consts::PI * r * r * r
+            }
+            PartType::Cylinder => {
+                let r = sy.min(sz) * 0.5;
+                std::f32::consts::PI * r * r * sx
+            }
+            PartType::Wedge => 0.5 * sx * sy * sz,
+            PartType::CornerWedge => (1.0 / 3.0) * sx * sy * sz,
+        }
+    }
+
+    /// Local-space center-of-mass offset from the part's geometric center (`CFrame.Position`),
+    /// calibrated 1:1 against Roblox Studio's `AssemblyCenterOfMass`:
+    /// - Block, Ball, Cylinder: `(0, 0, 0)`
+    /// - Wedge: `(0, -y/6, +z/6)`
+    /// - CornerWedge: `(+x/8, -y/4, -z/8)`
+    pub fn center_of_mass_local_offset(self, size: Vector3) -> Vector3 {
+        match self {
+            PartType::Block | PartType::Ball | PartType::Cylinder => Vector3::ZERO,
+            PartType::Wedge => Vector3::new(0.0, -size.y / 6.0, size.z / 6.0),
+            PartType::CornerWedge => Vector3::new(size.x / 8.0, -size.y / 4.0, -size.z / 8.0),
+        }
+    }
+
+    /// Principal moments of inertia (Ixx, Iyy, Izz) about the part's center of mass.
+    pub fn principal_inertia(self, mass: f32, size: Vector3) -> Vector3 {
+        if mass <= 1e-6 {
+            return Vector3::ZERO;
+        }
+        let sx = size.x.abs();
+        let sy = size.y.abs();
+        let sz = size.z.abs();
+        match self {
+            PartType::Block | PartType::Wedge | PartType::CornerWedge => {
+                let k = mass / 12.0;
+                Vector3::new(
+                    k * (sy * sy + sz * sz),
+                    k * (sx * sx + sz * sz),
+                    k * (sx * sx + sy * sy),
+                )
+            }
+            PartType::Ball => {
+                let r = sx.min(sy).min(sz) * 0.5;
+                let i = 0.4 * mass * r * r;
+                Vector3::new(i, i, i)
+            }
+            PartType::Cylinder => {
+                let r = sy.min(sz) * 0.5;
+                let r2 = r * r;
+                let h2 = sx * sx;
+                let ix = 0.5 * mass * r2;
+                let iyz = (1.0 / 12.0) * mass * (3.0 * r2 + h2);
+                Vector3::new(ix, iyz, iyz)
+            }
+        }
+    }
 }
 
 impl Default for PartType {
@@ -715,6 +1084,7 @@ pub enum PropertyValue {
     BrickColor(BrickColor),
     UDim2(UDim2),
     NumberRange(NumberRange),
+    PhysicalProperties(PhysicalProperties),
     InstanceRef(Option<InstanceId>),
     Array(Vec<PropertyValue>),
     Dictionary(HashMap<String, PropertyValue>),
@@ -786,6 +1156,13 @@ impl PropertyValue {
     pub fn as_udim2(&self) -> Option<UDim2> {
         match self {
             Self::UDim2(u) => Some(*u),
+            _ => None,
+        }
+    }
+
+    pub fn as_physical_properties(&self) -> Option<PhysicalProperties> {
+        match self {
+            Self::PhysicalProperties(pp) => Some(*pp),
             _ => None,
         }
     }

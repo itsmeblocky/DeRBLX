@@ -105,6 +105,7 @@ impl LuaValue {
             PropertyValue::BrickColor(b) => Self::BrickColor(b),
             PropertyValue::UDim2(u) => Self::UDim2(u),
             PropertyValue::NumberRange(r) => Self::Number(r.max as f64),
+            PropertyValue::PhysicalProperties(pp) => Self::Number(pp.density as f64),
             PropertyValue::InstanceRef(Some(id)) => Self::Instance(id),
             PropertyValue::InstanceRef(None) => Self::Nil,
             PropertyValue::Array(arr) => {

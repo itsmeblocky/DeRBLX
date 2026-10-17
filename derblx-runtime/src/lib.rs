@@ -1,6 +1,7 @@
 pub mod datamodel;
 pub mod instance;
 pub mod luau;
+pub mod physics_report;
 pub mod services;
 pub mod signal;
 pub mod types;
@@ -8,6 +9,7 @@ pub mod types;
 pub use datamodel::DataModel;
 pub use instance::{Instance, InstanceTree};
 pub use luau::{LuaValue, LuauRuntime};
+pub use physics_report::{PhysicsParitySummary, StudioPhysicsReport};
 pub use services::*;
 pub use signal::{RBXScriptConnection, RBXScriptSignal};
 pub use types::*;
@@ -262,5 +264,50 @@ mod tests {
             .tree
             .find_first_child(game.workspace.instance_id, "SpawnPad", false);
         assert!(pad.is_some());
+    }
+
+    #[test]
+    fn test_pgs_physical_properties_mass_impulse_and_spring() {
+        // 1. Weighted friction & elasticity formulas
+        let p1 = PhysicalProperties::new(1.0, 0.8, 0.8, 1.0, 1.0);
+        let p2 = PhysicalProperties::new(1.0, 0.2, 0.2, 3.0, 3.0);
+        assert!((p1.combine_friction(&p2) - 0.35).abs() < 1e-5);
+        assert!((p1.combine_elasticity(&p2) - 0.35).abs() < 1e-5);
+
+        // 2. Shape mass & inertia tensor (4x2x8 block at density 1.0 => mass = 64)
+        let mut part = SimulatedPart::new(9001, "ImpulseProbe");
+        part.size = Vector3::new(4.0, 2.0, 8.0);
+        part.custom_physical_properties = Some(PhysicalProperties::new(1.0, 0.3, 0.5, 1.0, 1.0));
+        assert!((part.get_mass() - 64.0).abs() < 1e-4);
+
+        part.apply_impulse(Vector3::new(320.0, 0.0, -160.0));
+        assert!((part.velocity.x - 5.0).abs() < 1e-4);
+        assert!((part.velocity.z + 2.5).abs() < 1e-4);
+
+        // Eccentric impulse at lever arm (0, 0, 3) with F = (200, 0, 0) => torque = r x J = (0, 600, 0)
+        let mut body = SimulatedPart::new(9002, "TorqueProbe");
+        body.size = Vector3::new(4.0, 2.0, 8.0);
+        body.custom_physical_properties = Some(PhysicalProperties::new(1.0, 0.3, 0.5, 1.0, 1.0));
+        body.apply_impulse_at_position(
+            Vector3::new(200.0, 0.0, 0.0),
+            body.position + Vector3::new(0.0, 0.0, 3.0),
+        );
+        // I_yy = (1/12) * 64 * (4^2 + 8^2) = (64 / 12) * 80 = 426.6667
+        // omega_y = 600 / 426.6667 = 1.40625 rad/s
+        assert!((body.angular_velocity.y - 1.40625).abs() < 1e-3);
+    }
+
+    #[test]
+    fn test_studio_physics_report_1_to_1_parity() {
+        let json = include_str!("../../physics_report_studio.json");
+        let report = StudioPhysicsReport::from_probe_str(json).unwrap();
+        let summary = report.verify_against_rust_engine();
+        assert_eq!(summary.materials_matched, 45);
+        assert_eq!(summary.materials_total, 45);
+        assert!(
+            summary.all_within_tolerance,
+            "Parity summary exceeded tolerance: {:?}",
+            summary
+        );
     }
 }

@@ -52,7 +52,11 @@ pub use starter::{
 pub use teams::{Team, Teams};
 pub use teleport::{TeleportOptions, TeleportResult, TeleportService};
 pub use tween_service::{Tween, TweenService};
-pub use workspace::{SimulatedPart, Workspace};
+pub use workspace::{
+    PhysicsSteppingMethod, ROBLOX_INTERNAL_PHYSICS_HZ, ROBLOX_INTERNAL_SUBSTEP_DT,
+    ROBLOX_RESTITUTION_VELOCITY_THRESHOLD, SimulatedPart, SpringConstraintSim, VectorForceSim,
+    Workspace,
+};
 
 use crate::types::{InstanceId, PropertyValue};
 
