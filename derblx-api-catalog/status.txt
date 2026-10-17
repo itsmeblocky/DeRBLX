@@ -1,8 +1,0 @@
-\"Phase 1: API Catalog Importer/Validator\"  
-use serde::{Deserialize, Serialize};  
-  
-'#[derive(Debug, Serialize, Deserialize)]'  
-'pub struct ApiCatalog'  
-'{'  
-\"---\"  
-\"importer.rs: needs to be created\"  
