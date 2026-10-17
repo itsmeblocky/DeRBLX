@@ -1,0 +1,16 @@
+[package]  
+name = \"derblx\"  
+version = \"0.1.0\"  
+edition = \"2024\"  
+  
+[workspace]  
+  
+[[package]]  
+name = \"derblx-api-catalog\"  
+path = \"derblx-api-catalog\"  
+[[package]]  
+name = \"derblx-parser\"  
+path = \"derblx-parser\"  
+[[package]]  
+name = \"derblx-runtime\"  
+path = \"derblx-runtime\" 
