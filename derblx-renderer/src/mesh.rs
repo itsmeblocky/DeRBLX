@@ -341,7 +341,8 @@ fn append_cylinder(
         let a1 = 2.0 * std::f32::consts::PI * ((i + 1) as f32) / (segments as f32);
         let (y0, z0) = (a0.cos() * r, a0.sin() * r);
         let (y1, z1) = (a1.cos() * r, a1.sin() * r);
-        let n_mid = Vector3::new(0.0, (a0 + a1) * 0.5_f32.cos(), (a0 + a1) * 0.5_f32.sin()).unit();
+        let mid = (a0 + a1) * 0.5;
+        let n_mid = Vector3::new(0.0, mid.cos(), mid.sin()).unit();
 
         emit_quad(
             cf,

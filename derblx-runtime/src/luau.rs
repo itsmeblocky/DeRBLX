@@ -210,8 +210,8 @@ impl LuauRuntime {
                 }
                 let source = inst
                     .get_property("Source")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
+                    .and_then(|v| v.into_string())
+                    .unwrap_or_default()
                     .trim()
                     .to_string();
                 if source.is_empty() {

@@ -55,7 +55,7 @@ pub use tween_service::{Tween, TweenService};
 pub use workspace::{
     PhysicsSteppingMethod, ROBLOX_INTERNAL_PHYSICS_HZ, ROBLOX_INTERNAL_SUBSTEP_DT,
     ROBLOX_RESTITUTION_VELOCITY_THRESHOLD, SimulatedPart, SpringConstraintSim, VectorForceSim,
-    Workspace,
+    WeldConstraintSim, Workspace,
 };
 
 use crate::types::{InstanceId, PropertyValue};

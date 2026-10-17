@@ -961,7 +961,8 @@ impl UiRenderer {
 
         let text_x_align = match inst
             .get_property("TextXAlignment")
-            .and_then(|v| v.as_str())
+            .and_then(|v| v.into_string())
+            .as_deref()
             .unwrap_or("Center")
         {
             "Left" => TextXAlignment::Left,
@@ -970,7 +971,8 @@ impl UiRenderer {
         };
         let text_y_align = match inst
             .get_property("TextYAlignment")
-            .and_then(|v| v.as_str())
+            .and_then(|v| v.into_string())
+            .as_deref()
             .unwrap_or("Center")
         {
             "Top" => TextYAlignment::Top,
@@ -1289,7 +1291,8 @@ fn parse_z_behavior(tree: &InstanceTree, id: InstanceId) -> ZIndexBehavior {
     match tree
         .get(id)
         .and_then(|i| i.get_property("ZIndexBehavior"))
-        .and_then(|v| v.as_str())
+        .and_then(|v| v.into_string())
+        .as_deref()
         .unwrap_or("Sibling")
     {
         "Global" => ZIndexBehavior::Global,
@@ -1325,10 +1328,10 @@ fn compute_gui_object_size(
         .unwrap_or(UDim2::from_offset(100, 100));
     let size_constraint = inst
         .get_property("SizeConstraint")
-        .and_then(|v| v.as_str())
-        .unwrap_or("RelativeXY");
+        .and_then(|v| v.into_string())
+        .unwrap_or_else(|| "RelativeXY".to_string());
 
-    let (base_x, base_y) = match size_constraint {
+    let (base_x, base_y) = match size_constraint.as_str() {
         "RelativeXX" => (parent_size.x, parent_size.x),
         "RelativeYY" => (parent_size.y, parent_size.y),
         _ => (parent_size.x, parent_size.y),
@@ -1351,8 +1354,8 @@ fn compute_gui_object_size(
                     .max(1e-4);
                 let dom = c_inst
                     .get_property("DominantAxis")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Width");
+                    .and_then(|v| v.into_string())
+                    .unwrap_or_else(|| "Width".to_string());
                 if dom == "Height" {
                     w = h * ratio;
                 } else {
@@ -1422,7 +1425,8 @@ fn read_list_layout_params(
     };
     let fill_vertical = inst
         .get_property("FillDirection")
-        .and_then(|v| v.as_str())
+        .and_then(|v| v.into_string())
+        .as_deref()
         .unwrap_or("Vertical")
         != "Horizontal";
     let padding = inst
@@ -1431,17 +1435,16 @@ fn read_list_layout_params(
         .unwrap_or_default();
     let h_align = inst
         .get_property("HorizontalAlignment")
-        .and_then(|v| v.as_str())
-        .unwrap_or("Left")
-        .to_string();
+        .and_then(|v| v.into_string())
+        .unwrap_or_else(|| "Left".to_string());
     let v_align = inst
         .get_property("VerticalAlignment")
-        .and_then(|v| v.as_str())
-        .unwrap_or("Top")
-        .to_string();
+        .and_then(|v| v.into_string())
+        .unwrap_or_else(|| "Top".to_string());
     let sort_by_name = inst
         .get_property("SortOrder")
-        .and_then(|v| v.as_str())
+        .and_then(|v| v.into_string())
+        .as_deref()
         .unwrap_or("LayoutOrder")
         == "Name";
     (fill_vertical, padding, h_align, v_align, sort_by_name)
@@ -1473,7 +1476,8 @@ fn read_grid_layout_params(
         .unwrap_or(0) as i32;
     let sort_by_name = inst
         .get_property("SortOrder")
-        .and_then(|v| v.as_str())
+        .and_then(|v| v.into_string())
+        .as_deref()
         .unwrap_or("LayoutOrder")
         == "Name";
     (cell_size, cell_pad, max_cells, sort_by_name)
