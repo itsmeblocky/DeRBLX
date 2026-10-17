@@ -1,0 +1,98 @@
+<div align="center">
+  <img src="DeRBLXExtra.png" alt="DeRBLX Logo" width="160" height="160" />
+
+  # DeRBLX
+
+  **A Native Rust Roblox `.rbxlx` Place Runtime, 1:1 Studio PGS Physics Solver & Cross-Platform 3D/2D Engine**
+
+  <p>
+    <a href="https://github.com/itsmeblocky/DeRBLX/stargazers">
+      <img src="https://img.shields.io/github/stars/itsmeblocky/DeRBLX?style=for-the-badge&logo=github&label=Stars&color=ff4500" alt="GitHub Stars" />
+    </a>
+    <a href="https://github.com/itsmeblocky/DeRBLX/network/members">
+      <img src="https://img.shields.io/github/forks/itsmeblocky/DeRBLX?style=for-the-badge&logo=github&label=Forks&color=1e50ff" alt="GitHub Forks" />
+    </a>
+    <a href="https://github.com/itsmeblocky/DeRBLX/watchers">
+      <img src="https://img.shields.io/github/watchers/itsmeblocky/DeRBLX?style=for-the-badge&logo=github&label=Watchers%20%2F%20Likes&color=7b42f6" alt="GitHub Watchers / Likes" />
+    </a>
+    <a href="https://github.com/itsmeblocky/DeRBLX">
+      <img src="https://komarev.com/ghpvc/?username=itsmeblocky-DeRBLX&label=Views&color=00a2ff&style=for-the-badge" alt="Repository Views" />
+    </a>
+  </p>
+
+  <p>
+    <a href="https://github.com/itsmeblocky/DeRBLX/issues">
+      <img src="https://img.shields.io/github/issues/itsmeblocky/DeRBLX?style=flat-square&logo=github&label=Open%20Issues" alt="GitHub Issues" />
+    </a>
+    <a href="https://github.com/itsmeblocky/DeRBLX/pulls">
+      <img src="https://img.shields.io/github/issues-pr/itsmeblocky/DeRBLX?style=flat-square&logo=github&label=Pull%20Requests" alt="GitHub Pull Requests" />
+    </a>
+    <a href="https://github.com/itsmeblocky/DeRBLX/commits/main">
+      <img src="https://img.shields.io/github/last-commit/itsmeblocky/DeRBLX?style=flat-square&logo=git&label=Last%20Commit" alt="Last Commit" />
+    </a>
+    <a href="https://github.com/itsmeblocky/DeRBLX/graphs/commit-activity">
+      <img src="https://img.shields.io/github/commit-activity/m/itsmeblocky/DeRBLX?style=flat-square&logo=github&label=Commits" alt="Commit Activity" />
+    </a>
+    <img src="https://img.shields.io/github/repo-size/itsmeblocky/DeRBLX?style=flat-square&label=Repo%20Size" alt="Repo Size" />
+    <img src="https://img.shields.io/badge/Language-Rust%202021-dea584?style=flat-square&logo=rust" alt="Rust 2021" />
+    <img src="https://img.shields.io/badge/Renderer-wgpu%20%28DX12%20%7C%20Metal%20%7C%20Vulkan%29-00a2ff?style=flat-square&logo=webgpu" alt="wgpu Renderer" />
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f?style=flat-square" alt="Platforms" />
+  </p>
+</div>
+
+---
+
+## Overview
+
+**DeRBLX** is a modular Rust engine that loads Roblox Studio `.rbxlx` place files and runs them natively on **Windows**, **macOS**, and **Linux** with:
+
+- **41 Built-In Roblox Services (`derblx-runtime`)**: Full `DataModel` (`game`) and `InstanceTree` hierarchy with `Workspace`, `Players`, `Lighting`, `ReplicatedStorage`, `ReplicatedFirst`, `ServerScriptService`, `ServerStorage`, `StarterGui`, `StarterPack`, `StarterPlayer`, `RunService`, `TweenService`, `UserInputService`, `ContextActionService`, `SoundService`, `PhysicsService`, `CollectionService`, `Debris`, `DataStoreService`, `MemoryStoreService`, `HttpService`, `PathfindingService`, `Teams`, `TextChatService`, `Chat`, `MarketplaceService`, `BadgeService`, `TeleportService`, `ProximityPromptService`, `GuiService`, and more.
+- **1:1 Calibrated Roblox Studio PGS Physics**: Verified against real Roblox Studio PGS telemetry (`physics_report_studio.json`) across all 45 `Enum.Material` physical properties, all 5 `PartType` shapes (`Block`, `Ball`, `Cylinder`, `Wedge`, `CornerWedge`), `Adaptive` 60 Hz / 120 Hz / 240 Hz substepping, Euler gyroscopic precession, `WeldConstraint`, and `SpringConstraint`.
+- **Full 2D & 3D-Projected UI Engine**: Supports `ScreenGui`, 3D-projected `BillboardGui`, `SurfaceGui`, `Frame`, `ScrollingFrame`, `CanvasGroup`, `TextLabel`, `TextButton`, `TextBox`, `ImageLabel`, `ImageButton`, `UIListLayout`, `UIGridLayout`, `UIPadding`, `UICorner`, `UIStroke`, `UIGradient`, `UIAspectRatioConstraint`, `UIScale`, Z-index sorting, hit-testing, and interactive button signals.
+- **Cross-Platform 3D + 2D Renderer (`derblx-renderer`)**: Hardware-accelerated `winit` + `wgpu` renderer (DirectX 12 on Windows, Metal on macOS, Vulkan on Linux) with WGSL shaders, plus a headless pure-Rust 3D Z-buffer + 2D UI software rasterizer fallback.
+
+---
+
+## Workspace Crates
+
+| Crate | Description |
+| :--- | :--- |
+| `derblx-api-catalog` | Roblox API dump schema, validator, and built-in catalog of 80+ classes & 41 services |
+| `derblx-parser` | `.rbxlx` XML place/model parser (`<Item>`, `<Properties>`, `<UDim2>`, `<Color3uint8>`, `<CoordinateFrame>`, `<Ref>`, `<token>`) |
+| `derblx-runtime` | `DataModel`, `InstanceTree`, 41 stateful services, 1:1 PGS physics solver, 2D/3D UI layout engine, and Luau runtime bridge |
+| `derblx-renderer` | Cross-platform `winit` + `wgpu` 3D & 2D window renderer + headless software 3D Z-buffer renderer |
+
+---
+
+## Quick Start
+
+### 1. Run an `.rbxlx` Place in a Native Window (Windows, macOS, Linux)
+
+```bash
+cargo run -- DemoPlace.rbxlx
+```
+
+- **Move Camera**: `W` `A` `S` `D` + `E`/`Space` (Up) + `Q`/`Left Shift` (Down)
+- **Look Around**: Hold **Right Mouse Button** and drag
+- **Zoom**: **Mouse Scroll Wheel**
+- **Interact with UI**: **Left Mouse Button** clicks `TextButton` / `ImageButton` and focuses `TextBox`
+
+### 2. Render Headlessly to a `.ppm` Frame
+
+```bash
+cargo run -- DemoPlace.rbxlx --headless
+```
+
+### 3. Run the Test Suite
+
+```bash
+cargo test --workspace
+```
+
+---
+
+<div align="center">
+  <sub>
+    <i>Fine print: This project was developed and assisted by AI on <a href="https://arena.ai">arena.ai</a>.</i>
+  </sub>
+</div>
