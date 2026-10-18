@@ -1,6 +1,7 @@
 use crate::asset_downloader::{AssetCategory, AssetDownloader, DownloadedAsset};
 use crate::instance::InstanceTree;
 use crate::place_launcher::PlaceLauncher;
+use crate::player_controller::HumanoidControllerState;
 use crate::services::*;
 use crate::signal::RBXScriptSignal;
 use crate::types::{
@@ -70,6 +71,7 @@ pub struct DataModel {
     pub ui_renderer: UiRenderer,
     pub asset_downloader: AssetDownloader,
     pub place_launcher: PlaceLauncher,
+    pub humanoid_controller: HumanoidControllerState,
 
     pub loaded: RBXScriptSignal<()>,
     pub service_added: RBXScriptSignal<InstanceId>,
@@ -154,7 +156,7 @@ impl DataModel {
         let sel_id = make_svc(&mut tree, "Selection", root_id);
         let chs_id = make_svc(&mut tree, "ChangeHistoryService", root_id);
 
-        Self {
+        let mut dm = Self {
             place_id: 1818,
             game_id: 1001,
             job_id: "derblx-local-server-0001".to_string(),
@@ -209,10 +211,13 @@ impl DataModel {
             ui_renderer: UiRenderer::default(),
             asset_downloader: AssetDownloader::default(),
             place_launcher: PlaceLauncher::default(),
+            humanoid_controller: HumanoidControllerState::default(),
             loaded: RBXScriptSignal::new("Loaded"),
             service_added: RBXScriptSignal::new("ServiceAdded"),
             close_callbacks: Vec::new(),
-        }
+        };
+        dm.populate_default_player_scripts();
+        dm
     }
 
     pub fn root_id(&self) -> InstanceId {
@@ -435,6 +440,7 @@ impl DataModel {
             return;
         }
         self.run_service.step_pre_physics(dt);
+        self.step_humanoid_controller(dt);
         self.workspace
             .step_physics_with_service(dt, &mut self.tree, Some(&self.physics_service));
         self.tween_service.step_tweens(dt, &mut self.tree);
@@ -693,8 +699,13 @@ impl DataModel {
     }
 
     /// Spawns a default local player if none exists, clones `StarterGui` into `PlayerGui`,
+    /// clones `StarterPlayerScripts` (`PlayerModule` + Humanoid controllers) into `PlayerScripts`,
+    /// clones `StarterCharacterScripts` (`Animate` from `playermodules.xml` + `Health`) into `Character`,
     /// and computes initial 2D/3D UI layout.
     pub fn bootstrap_place(&mut self) {
+        self.populate_default_player_scripts();
+        let spawn_pos = self.find_character_spawn_position();
+
         if self.players.get_players().is_empty() {
             let ws_id = self.workspace.instance_id;
             if let Ok(player_id) =
@@ -713,12 +724,20 @@ impl DataModel {
                         }
                     }
                 }
+                let char_id = self
+                    .players
+                    .get_player_by_user_id_mut(1)
+                    .map(|p| p.load_character(&mut self.tree, ws_id, spawn_pos));
+                if let Some(cid) = char_id {
+                    self.bind_player_and_character_scripts(player_id, cid);
+                }
             }
         }
+        self.step_humanoid_controller(1.0 / 60.0);
         self.step_ui();
     }
 
-    fn import_parsed_item(
+    pub(crate) fn import_parsed_item(
         &mut self,
         parsed: &ParsedInstance,
         parent_id: InstanceId,

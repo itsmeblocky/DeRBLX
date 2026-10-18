@@ -845,6 +845,121 @@ impl LuauRuntime {
                         None => LuaValue::Nil,
                     });
                 }
+                "FindFirstChildOfClass" | "FindFirstChildWhichIsA" => {
+                    let class_name = args.first().and_then(|v| v.as_str()).unwrap_or("");
+                    let found = dm
+                        .tree
+                        .get_children(inst_id)
+                        .into_iter()
+                        .find(|&cid| dm.tree.is_a(cid, class_name));
+                    return Ok(match found {
+                        Some(cid) => LuaValue::Instance(cid),
+                        None => LuaValue::Nil,
+                    });
+                }
+                "GetScale" => {
+                    let scale = dm
+                        .tree
+                        .get(inst_id)
+                        .and_then(|i| i.get_property("Scale"))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(1.0);
+                    return Ok(LuaValue::Number(scale));
+                }
+                "ScaleTo" => {
+                    let scale = args.first().and_then(|v| v.as_f64()).unwrap_or(1.0);
+                    dm.set_property(inst_id, "Scale", PropertyValue::Float(scale));
+                    return Ok(LuaValue::Nil);
+                }
+                "Move" => {
+                    let dir = match args.first() {
+                        Some(LuaValue::Vector3(v)) => *v,
+                        _ => Vector3::ZERO,
+                    };
+                    let cam_rel = args.get(1).and_then(|v| v.as_bool()).unwrap_or(false);
+                    dm.humanoid_controller.scripted_move_dir = dir;
+                    dm.humanoid_controller.scripted_move_camera_relative = cam_rel;
+                    dm.set_property(inst_id, "MoveDirection", PropertyValue::Vector3(dir));
+                    return Ok(LuaValue::Nil);
+                }
+                "MoveTo" => {
+                    if let Some(LuaValue::Vector3(target)) = args.first() {
+                        dm.humanoid_controller.move_to_target = Some(*target);
+                    }
+                    return Ok(LuaValue::Nil);
+                }
+                "TakeDamage" => {
+                    let dmg = args.first().and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0);
+                    let cur = dm
+                        .tree
+                        .get(inst_id)
+                        .and_then(|i| i.get_property("Health"))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(100.0);
+                    dm.set_property(inst_id, "Health", PropertyValue::Float((cur - dmg).max(0.0)));
+                    return Ok(LuaValue::Nil);
+                }
+                "GetState" => {
+                    let state = dm
+                        .tree
+                        .get(inst_id)
+                        .and_then(|i| i.get_property("State"))
+                        .and_then(|v| v.into_string())
+                        .unwrap_or_else(|| "Running".to_string());
+                    return Ok(LuaValue::String(state));
+                }
+                "ChangeState" => {
+                    let state = args
+                        .first()
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Running")
+                        .to_string();
+                    dm.humanoid_controller.current_state = state.clone();
+                    dm.set_property(inst_id, "State", PropertyValue::String(state));
+                    return Ok(LuaValue::Nil);
+                }
+                "LoadAnimation" => {
+                    let anim_id_str = args
+                        .first()
+                        .and_then(|v| v.as_instance_id())
+                        .and_then(|aid| dm.tree.get(aid))
+                        .and_then(|i| i.get_property("AnimationId"))
+                        .and_then(|v| v.into_string())
+                        .unwrap_or_else(|| "http://www.roblox.com/asset/?id=507766388".to_string());
+                    dm.humanoid_controller.active_animation_id = anim_id_str.clone();
+                    let mut track = HashMap::new();
+                    track.insert("AnimationId".to_string(), LuaValue::String(anim_id_str));
+                    track.insert("IsPlaying".to_string(), LuaValue::Bool(true));
+                    track.insert("Length".to_string(), LuaValue::Number(1.0));
+                    track.insert("Speed".to_string(), LuaValue::Number(1.0));
+                    track.insert("TimePosition".to_string(), LuaValue::Number(0.0));
+                    return Ok(LuaValue::Table(track));
+                }
+                "LoadCharacter" => {
+                    let spawn_pos = dm.find_character_spawn_position();
+                    let ws_id = dm.workspace.instance_id;
+                    let uid = dm
+                        .tree
+                        .get(inst_id)
+                        .and_then(|i| i.get_property("UserId"))
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(1);
+                    let char_id = {
+                        let DataModel {
+                            ref mut players,
+                            ref mut tree,
+                            ..
+                        } = *dm;
+                        players
+                            .get_player_by_user_id_mut(uid)
+                            .map(|p| p.load_character(tree, ws_id, spawn_pos))
+                    };
+                    if let Some(cid) = char_id {
+                        dm.bind_player_and_character_scripts(inst_id, cid);
+                        return Ok(LuaValue::Instance(cid));
+                    }
+                    return Ok(LuaValue::Nil);
+                }
                 "WaitForChild" => {
                     let name = args.first().and_then(|v| v.as_str()).unwrap_or("");
                     return Ok(match dm.tree.wait_for_child(inst_id, name) {

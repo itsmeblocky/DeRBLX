@@ -76,23 +76,15 @@ impl Player {
             tree.destroy(old_char);
         }
 
-        let char_model = tree.create_instance("Model", self.name.clone(), Some(workspace_id));
-        let hrp = tree.create_instance("Part", "HumanoidRootPart", Some(char_model));
-        if let Some(hrp_inst) = tree.get_mut(hrp) {
-            hrp_inst.set_property("Position", PropertyValue::Vector3(spawn_position));
-            hrp_inst.set_property("Size", PropertyValue::Vector3(Vector3::new(2.0, 2.0, 1.0)));
-        }
-        let head = tree.create_instance("Part", "Head", Some(char_model));
-        if let Some(head_inst) = tree.get_mut(head) {
-            head_inst.set_property(
-                "Position",
-                PropertyValue::Vector3(spawn_position + Vector3::new(0.0, 1.5, 0.0)),
+        let (char_model, _humanoid_id, _hrp_id) =
+            crate::player_controller::build_r15_character_rig(
+                tree,
+                workspace_id,
+                &self.name,
+                spawn_position,
             );
-            head_inst.set_property("Size", PropertyValue::Vector3(Vector3::new(2.0, 1.0, 1.0)));
-        }
-        let _humanoid = tree.create_instance("Humanoid", "Humanoid", Some(char_model));
-        if let Some(model_inst) = tree.get_mut(char_model) {
-            model_inst.set_property("PrimaryPart", PropertyValue::InstanceRef(Some(hrp)));
+        if let Some(player_inst) = tree.get_mut(self.instance_id) {
+            player_inst.set_property("Character", PropertyValue::InstanceRef(Some(char_model)));
         }
 
         self.character = Some(char_model);

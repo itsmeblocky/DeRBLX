@@ -195,6 +195,20 @@ pub fn run_place_window(
                                 WinitKey::KeyQ | WinitKey::ShiftLeft => {
                                     camera.move_down = pressed
                                 }
+                                WinitKey::KeyF if pressed => {
+                                    if let Ok(mut dm) = datamodel.lock() {
+                                        dm.humanoid_controller.camera_follow_enabled =
+                                            !dm.humanoid_controller.camera_follow_enabled;
+                                        println!(
+                                            "Camera mode switched to: {}",
+                                            if dm.humanoid_controller.camera_follow_enabled {
+                                                "Humanoid Follow Camera (WASD/Space controls Character)"
+                                            } else {
+                                                "Studio Free-Fly Camera (WASD/QE flies Camera)"
+                                            }
+                                        );
+                                    }
+                                }
                                 WinitKey::Tab if pressed => {
                                     if let Ok(mut dm) = datamodel.lock() {
                                         dm.place_launcher.refresh_places();
@@ -268,6 +282,10 @@ fn map_winit_key(code: WinitKey) -> Option<KeyCode> {
         WinitKey::KeyQ => Some(KeyCode::Q),
         WinitKey::KeyR => Some(KeyCode::R),
         WinitKey::KeyF => Some(KeyCode::F),
+        WinitKey::ArrowUp => Some(KeyCode::Up),
+        WinitKey::ArrowDown => Some(KeyCode::Down),
+        WinitKey::ArrowLeft => Some(KeyCode::Left),
+        WinitKey::ArrowRight => Some(KeyCode::Right),
         WinitKey::Space => Some(KeyCode::Space),
         WinitKey::ShiftLeft => Some(KeyCode::LeftShift),
         WinitKey::ControlLeft => Some(KeyCode::LeftControl),

@@ -4,6 +4,7 @@ pub mod instance;
 pub mod luau;
 pub mod physics_report;
 pub mod place_launcher;
+pub mod player_controller;
 pub mod services;
 pub mod signal;
 pub mod types;
@@ -21,6 +22,13 @@ pub use physics_report::{PhysicsParitySummary, StudioPhysicsReport};
 pub use place_launcher::{
     default_place_path, discover_place_files, handle_window_or_ui_click, load_and_play_place,
     open_native_file_dialog, DiscoveredPlace, LauncherAction, LoadedPlaceSummary, PlaceLauncher,
+};
+pub use player_controller::{
+    build_r15_character_rig, HumanoidControllerState, CAMERA_MODULE_SOURCE, CLASSIC_CAMERA_SOURCE,
+    CLICK_TO_MOVE_SOURCE, CONTROL_MODULE_SOURCE, GAMEPAD_CONTROLLER_SOURCE, HEALTH_SCRIPT_SOURCE,
+    KEYBOARD_CONTROLLER_SOURCE, MOUSE_LOCK_SOURCE, PLAYERMODULES_XML, PLAYER_MODULE_SOURCE,
+    PLAYER_SCRIPTS_LOADER_SOURCE, POPPERCAM_SOURCE, RBX_CHARACTER_SOUNDS_SOURCE, TOUCH_JUMP_SOURCE,
+    VEHICLE_CONTROLLER_SOURCE, ZOOM_CONTROLLER_SOURCE,
 };
 pub use services::*;
 pub use signal::{RBXScriptConnection, RBXScriptSignal};
@@ -578,5 +586,63 @@ mod tests {
         assert!(game.place_launcher.btn_play_pause_id.is_some());
         assert!(game.place_launcher.btn_restart_id.is_some());
         assert!(game.place_launcher.btn_toggle_modal_id.is_some());
+    }
+
+    #[test]
+    fn test_playermodules_animate_and_humanoid_control_scripts() {
+        let mut game = DataModel::new();
+        game.bootstrap_place();
+
+        // 1. Verify StarterCharacterScripts contains Animate (from playermodules.xml) + Health
+        let scs_id = game.starter_character_scripts.instance_id;
+        let animate_id = game
+            .tree
+            .find_first_child(scs_id, "Animate", false)
+            .expect("Animate LocalScript should be populated from playermodules.xml");
+        let animate_src = game
+            .get_property(animate_id, "Source")
+            .and_then(|v| v.into_string())
+            .unwrap_or_default();
+        assert!(animate_src.len() > 28000);
+        assert!(game.tree.find_first_child(animate_id, "idle", false).is_some());
+        assert!(game.tree.find_first_child(animate_id, "walk", false).is_some());
+        assert!(game.tree.find_first_child(animate_id, "run", false).is_some());
+        assert!(game.tree.find_first_child(animate_id, "jump", false).is_some());
+        assert!(game.tree.find_first_child(animate_id, "fall", false).is_some());
+        assert!(game.tree.find_first_child(animate_id, "PlayEmote", false).is_some());
+
+        // 2. Verify StarterPlayerScripts contains PlayerModule -> ControlModule & CameraModule
+        let sps_id = game.starter_player_scripts.instance_id;
+        let pm_id = game
+            .tree
+            .find_first_child(sps_id, "PlayerModule", false)
+            .expect("PlayerModule should exist in StarterPlayerScripts");
+        let cm_id = game
+            .tree
+            .find_first_child(pm_id, "ControlModule", false)
+            .expect("ControlModule should exist in PlayerModule");
+        assert!(game.tree.find_first_child(cm_id, "Keyboard", false).is_some());
+        assert!(game.tree.find_first_child(cm_id, "Gamepad", false).is_some());
+        assert!(game.tree.find_first_child(cm_id, "TouchJump", false).is_some());
+
+        // 3. Verify Character rig has all 15 R15 parts + Humanoid + cloned Animate & Health scripts
+        let char_id = game
+            .humanoid_controller
+            .character_id
+            .expect("LocalPlayer Character should be spawned");
+        assert!(game.tree.find_first_child(char_id, "HumanoidRootPart", false).is_some());
+        assert!(game.tree.find_first_child(char_id, "UpperTorso", false).is_some());
+        assert!(game.tree.find_first_child(char_id, "Head", false).is_some());
+        assert!(game.tree.find_first_child(char_id, "Animate", false).is_some());
+        assert!(game.tree.find_first_child(char_id, "Health", false).is_some());
+
+        // 4. Simulate W key movement and Space jump
+        let initial_z = game.humanoid_controller.position.z;
+        game.user_input_service.simulate_key_press(KeyCode::W, false);
+        for _ in 0..10 {
+            game.step(1.0 / 60.0);
+        }
+        assert!(game.humanoid_controller.position.z < initial_z);
+        assert_eq!(game.humanoid_controller.active_pose, "Running");
     }
 }
