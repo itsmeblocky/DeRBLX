@@ -8,6 +8,7 @@ pub const RBXL_MAGIC_HEADER: &[u8; 14] = b"<roblox!\x89\xff\r\n\x1a\n";
 struct BinaryClassRecord {
     class_id: u32,
     class_name: String,
+    #[allow(dead_code)]
     is_service: bool,
     referents: Vec<i32>,
 }
