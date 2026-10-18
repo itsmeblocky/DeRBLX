@@ -1,5 +1,6 @@
 use crate::asset_downloader::{AssetCategory, AssetDownloader, DownloadedAsset};
 use crate::instance::InstanceTree;
+use crate::place_launcher::PlaceLauncher;
 use crate::services::*;
 use crate::signal::RBXScriptSignal;
 use crate::types::{
@@ -68,6 +69,7 @@ pub struct DataModel {
     pub change_history_service: ChangeHistoryService,
     pub ui_renderer: UiRenderer,
     pub asset_downloader: AssetDownloader,
+    pub place_launcher: PlaceLauncher,
 
     pub loaded: RBXScriptSignal<()>,
     pub service_added: RBXScriptSignal<InstanceId>,
@@ -206,6 +208,7 @@ impl DataModel {
             change_history_service: ChangeHistoryService::new(chs_id),
             ui_renderer: UiRenderer::default(),
             asset_downloader: AssetDownloader::default(),
+            place_launcher: PlaceLauncher::default(),
             loaded: RBXScriptSignal::new("Loaded"),
             service_added: RBXScriptSignal::new("ServiceAdded"),
             close_callbacks: Vec::new(),
@@ -427,6 +430,10 @@ impl DataModel {
     }
 
     pub fn step(&mut self, dt: f64) {
+        if self.place_launcher.simulation_paused {
+            self.step_ui();
+            return;
+        }
         self.run_service.step_pre_physics(dt);
         self.workspace
             .step_physics_with_service(dt, &mut self.tree, Some(&self.physics_service));

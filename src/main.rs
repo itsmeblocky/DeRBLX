@@ -1,10 +1,11 @@
 use derblx_api_catalog::{importer::CatalogImporter, ApiCatalog};
-use derblx_parser::RbxlxParser;
 use derblx_renderer::{run_place_window, SceneMeshBatch, Software3dRenderer, WindowConfig};
-use derblx_runtime::{ALL_SERVICE_NAMES, DataModel, LuauRuntime, StudioPhysicsReport};
+use derblx_runtime::{
+    default_place_path, load_and_play_place, open_native_file_dialog, DataModel, LuauRuntime,
+    StudioPhysicsReport, ALL_SERVICE_NAMES,
+};
 use std::env;
 use std::fs;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 fn find_flag_value(args: &[String], flag: &str) -> Option<String> {
@@ -123,48 +124,43 @@ fn main() {
         .skip(1)
         .filter(|a| !a.starts_with("--"))
         .collect();
+    let browse_dialog = args.iter().any(|a| a == "--browse" || a == "--open");
+    let show_launcher_modal = args.iter().any(|a| a == "--launcher");
 
     let mut loaded_place_name: Option<String> = None;
 
-    let input_path = positional_args
-        .first()
-        .map(|s| s.as_str())
-        .or_else(|| {
-            if Path::new("DemoPlace.rbxlx").exists() {
-                Some("DemoPlace.rbxlx")
-            } else {
-                None
-            }
-        });
+    let selected_path: Option<String> = if let Some(arg) = positional_args.first() {
+        Some((*arg).clone())
+    } else if browse_dialog {
+        open_native_file_dialog().or_else(|| {
+            default_place_path().map(|p| p.to_string_lossy().to_string())
+        })
+    } else {
+        default_place_path().map(|p| p.to_string_lossy().to_string())
+    };
 
-    if let Some(path) = input_path {
+    if let Some(ref path) = selected_path {
         let lower = path.to_ascii_lowercase();
         if lower.ends_with(".rbxl")
             || lower.ends_with(".rbxlx")
             || lower.ends_with(".rbxm")
             || lower.ends_with(".rbxmx")
         {
-            match RbxlxParser::parse_file(path) {
-                Ok(doc) => {
-                    if let Ok(mut dm) = datamodel.lock() {
-                        let loaded = dm.load_rbxlx(&doc);
-                        println!(
-                            "Loaded Roblox place '{}' ({} top-level services/items, {} total instances, {} 3D parts)",
-                            path,
-                            loaded.len(),
-                            dm.tree.len(),
-                            dm.workspace.parts.len()
-                        );
+            match load_and_play_place(&datamodel, path) {
+                Ok(summary) => {
+                    println!(
+                        "Loaded & playing Roblox place '{}' [{}] ({} top-level services/items, {} total instances, {} 3D parts, {} scripts executed)",
+                        summary.name,
+                        summary.format,
+                        summary.top_level_items,
+                        summary.total_instances,
+                        summary.part_count,
+                        summary.scripts_executed
+                    );
+                    for err in &summary.script_errors {
+                        eprintln!("Error in place script: {}", err);
                     }
-                    let mut vm = LuauRuntime::new(Arc::clone(&datamodel));
-                    let script_results = vm.run_place_scripts();
-                    for (script_name, res) in script_results {
-                        match res {
-                            Ok(_) => println!("Executed place script '{}'", script_name),
-                            Err(err) => eprintln!("Error in place script '{}': {}", script_name, err),
-                        }
-                    }
-                    loaded_place_name = Some(path.to_string());
+                    loaded_place_name = Some(summary.name);
                 }
                 Err(err) => {
                     eprintln!("Error loading {}: {}", path, err);
@@ -181,6 +177,15 @@ fn main() {
                 }
                 Err(err) => eprintln!("Failed to read script '{}': {}", path, err),
             }
+        }
+    }
+
+    if show_launcher_modal || loaded_place_name.is_none() {
+        if let Ok(mut dm) = datamodel.lock() {
+            dm.place_launcher.refresh_places();
+            dm.place_launcher.launcher_modal_open = show_launcher_modal || loaded_place_name.is_none();
+            dm.rebuild_launcher_ui();
+            dm.step_ui();
         }
     }
 

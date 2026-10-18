@@ -3,6 +3,7 @@ pub mod datamodel;
 pub mod instance;
 pub mod luau;
 pub mod physics_report;
+pub mod place_launcher;
 pub mod services;
 pub mod signal;
 pub mod types;
@@ -17,6 +18,10 @@ pub use datamodel::DataModel;
 pub use instance::{Instance, InstanceTree};
 pub use luau::{LuaValue, LuauRuntime};
 pub use physics_report::{PhysicsParitySummary, StudioPhysicsReport};
+pub use place_launcher::{
+    default_place_path, discover_place_files, handle_window_or_ui_click, load_and_play_place,
+    open_native_file_dialog, DiscoveredPlace, LauncherAction, LoadedPlaceSummary, PlaceLauncher,
+};
 pub use services::*;
 pub use signal::{RBXScriptConnection, RBXScriptSignal};
 pub use types::*;
@@ -560,5 +565,18 @@ mod tests {
         assert!(!limiter.is_rate_limited_at(3000));
         assert!(limiter.is_rate_limited_at(4000));
         assert!(!limiter.is_rate_limited_at(62_000));
+    }
+
+    #[test]
+    fn test_one_click_place_launcher_and_playbar() {
+        let mut game = DataModel::new();
+        game.rebuild_launcher_ui();
+        game.step_ui();
+
+        assert!(game.place_launcher.screen_gui_id.is_some());
+        assert!(game.place_launcher.btn_open_file_id.is_some());
+        assert!(game.place_launcher.btn_play_pause_id.is_some());
+        assert!(game.place_launcher.btn_restart_id.is_some());
+        assert!(game.place_launcher.btn_toggle_modal_id.is_some());
     }
 }
