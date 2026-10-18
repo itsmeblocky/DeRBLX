@@ -17,6 +17,7 @@ pub struct CameraController {
     pub position: Vector3,
     pub yaw: f32,
     pub pitch: f32,
+    pub zoom_distance: f32,
     pub fov_deg: f32,
     pub near: f32,
     pub far: f32,
@@ -37,6 +38,7 @@ impl Default for CameraController {
             position: Vector3::new(0.0, 18.0, 38.0),
             yaw: 0.0,
             pitch: -0.32,
+            zoom_distance: 14.5,
             fov_deg: 70.0,
             near: 0.1,
             far: 2500.0,
@@ -98,37 +100,46 @@ impl CameraController {
     }
 
     pub fn zoom(&mut self, scroll_delta: f32) {
+        self.zoom_distance = (self.zoom_distance - scroll_delta * 2.2).clamp(0.5, 128.0);
         let cf = self.to_cframe();
         self.position += cf.look_vector() * (scroll_delta * 3.5);
     }
 
     pub fn step(&mut self, dt: f32, game: &mut DataModel, viewport_size: Vector2) {
-        let cf = self.to_cframe();
-        let forward = cf.look_vector();
-        let right = cf.right_vector();
-        let up = Vector3::Y;
+        if game.humanoid_controller.camera_follow_enabled
+            && game.humanoid_controller.character_id.is_some()
+        {
+            let subject_pos = game.humanoid_controller.position + Vector3::new(0.0, 1.5, 0.0);
+            let look = self.to_cframe().look_vector();
+            self.position = subject_pos - look * self.zoom_distance;
+        } else {
+            let cf = self.to_cframe();
+            let forward = cf.look_vector();
+            let right = cf.right_vector();
+            let up = Vector3::Y;
 
-        let mut dir = Vector3::ZERO;
-        if self.move_forward {
-            dir += forward;
-        }
-        if self.move_backward {
-            dir -= forward;
-        }
-        if self.move_right {
-            dir += right;
-        }
-        if self.move_left {
-            dir -= right;
-        }
-        if self.move_up {
-            dir += up;
-        }
-        if self.move_down {
-            dir -= up;
-        }
-        if dir.magnitude_squared() > 1e-6 {
-            self.position += dir.unit() * (self.move_speed * dt);
+            let mut dir = Vector3::ZERO;
+            if self.move_forward {
+                dir += forward;
+            }
+            if self.move_backward {
+                dir -= forward;
+            }
+            if self.move_right {
+                dir += right;
+            }
+            if self.move_left {
+                dir -= right;
+            }
+            if self.move_up {
+                dir += up;
+            }
+            if self.move_down {
+                dir -= up;
+            }
+            if dir.magnitude_squared() > 1e-6 {
+                self.position += dir.unit() * (self.move_speed * dt);
+            }
         }
 
         let updated_cf = self.to_cframe();
