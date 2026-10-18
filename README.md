@@ -64,26 +64,60 @@
 
 ---
 
-## Quick Start
+## Quick Start — One-Click to Play (`.rbxl` & `.rbxlx`)
 
-### 1. Run an `.rbxlx` Place in a Native Window (Windows, macOS, Linux)
+### 1. Click a Button to Play (No Terminal Required)
+
+- **Windows**: Double-click **`Play_DeRBLX.bat`** (or drag-and-drop any `.rbxl` / `.rbxlx` file directly onto `Play_DeRBLX.bat`).
+- **macOS**: Double-click **`Play_DeRBLX.command`** in Finder.
+- **Linux**: Run **`./play_derblx.sh`**.
+
+Inside the DeRBLX window, the built-in **CoreGui Playbar** (top-right) and **One-Click Place Launcher** (`Tab` key or `PLACES` button) let you:
+- **`[ OPEN .RBXL/.RBXLX ]`**: Click to open your OS file picker (`OpenFileDialog` on Windows, `osascript` on macOS, `zenity`/`kdialog` on Linux) and immediately play any `.rbxl` or `.rbxlx` place.
+- **`[ > PLAY ]` / `[ || PAUSE ]`**: Click to play or pause the 60 Hz PGS physics simulation.
+- **`[ RESTART ]`**: Click to reload the `.rbxl`/`.rbxlx` file from disk, re-run all Luau scripts, and reset all parts.
+- **`[ PLACES (N) ]`**: Click to open the visual **One-Click Place Selector** listing every `.rbxl` and `.rbxlx` file in the folder as a clickable **`> PLAY`** button.
+- **Drag & Drop**: Drag any `.rbxl`, `.rbxlx`, `.rbxm`, or `.rbxmx` file from your desktop directly into the open DeRBLX window to load and play it immediately.
+
+### 2. Or Launch from CLI (Windows, macOS, Linux)
 
 ```bash
+# Launch directly into a place (.rbxl or .rbxlx):
 cargo run -- DemoPlace.rbxlx
+
+# Launch with the visual One-Click Place Selector modal open:
+cargo run -- --launcher
+
+# Pop open the native OS File Dialog to pick a .rbxl / .rbxlx file:
+cargo run -- --browse
 ```
 
 - **Move Camera**: `W` `A` `S` `D` + `E`/`Space` (Up) + `Q`/`Left Shift` (Down)
 - **Look Around**: Hold **Right Mouse Button** and drag
 - **Zoom**: **Mouse Scroll Wheel**
+- **Toggle Place Switcher Menu**: **`Tab`** key or click **`PLACES`** in the top-right bar
 - **Interact with UI**: **Left Mouse Button** clicks `TextButton` / `ImageButton` and focuses `TextBox`
 
-### 2. Render Headlessly to a `.ppm` Frame
+### 3. Render Headlessly to a `.ppm` Frame
 
 ```bash
 cargo run -- DemoPlace.rbxlx --headless
 ```
 
-### 3. Run the Test Suite
+### 4. Download Roblox Assets with Authentication (`x-api-key` or `.ROBLOSECURITY`)
+
+```bash
+# Using an Open Cloud API Key (https://apis.roblox.com/asset-delivery-api/v1/assetId/{id}):
+cargo run -- --download rbxassetid://1818 --api-key YOUR_OPEN_CLOUD_API_KEY
+
+# Using a .ROBLOSECURITY cookie (https://assetdelivery.roblox.com/v2/assetId/{id}):
+cargo run -- --download 1818 --cookie YOUR_ROBLOSECURITY_COOKIE --place-id 1818
+
+# Download an asset AND all nested textures/meshes referenced inside its .rbxm/.rbxl wrapper:
+cargo run -- --download-recursive 123456789
+```
+
+### 5. Run the Test Suite
 
 ```bash
 cargo test --workspace

@@ -1,4 +1,6 @@
+use crate::asset_downloader::{AssetCategory, AssetDownloader, DownloadedAsset};
 use crate::instance::InstanceTree;
+use crate::place_launcher::PlaceLauncher;
 use crate::services::*;
 use crate::signal::RBXScriptSignal;
 use crate::types::{
@@ -66,6 +68,8 @@ pub struct DataModel {
     pub selection: Selection,
     pub change_history_service: ChangeHistoryService,
     pub ui_renderer: UiRenderer,
+    pub asset_downloader: AssetDownloader,
+    pub place_launcher: PlaceLauncher,
 
     pub loaded: RBXScriptSignal<()>,
     pub service_added: RBXScriptSignal<InstanceId>,
@@ -203,6 +207,8 @@ impl DataModel {
             selection: Selection::new(sel_id),
             change_history_service: ChangeHistoryService::new(chs_id),
             ui_renderer: UiRenderer::default(),
+            asset_downloader: AssetDownloader::default(),
+            place_launcher: PlaceLauncher::default(),
             loaded: RBXScriptSignal::new("Loaded"),
             service_added: RBXScriptSignal::new("ServiceAdded"),
             close_callbacks: Vec::new(),
@@ -424,6 +430,10 @@ impl DataModel {
     }
 
     pub fn step(&mut self, dt: f64) {
+        if self.place_launcher.simulation_paused {
+            self.step_ui();
+            return;
+        }
         self.run_service.step_pre_physics(dt);
         self.workspace
             .step_physics_with_service(dt, &mut self.tree, Some(&self.physics_service));
@@ -486,6 +496,71 @@ impl DataModel {
     pub fn render_ui_framebuffer(&mut self, width: u32, height: u32) -> SoftwareFramebuffer {
         self.step_ui();
         self.ui_renderer.render_to_framebuffer(width, height)
+    }
+
+    /// Downloads a Roblox asset by ID, `rbxassetid://`, or URL using `self.asset_downloader`.
+    pub fn download_asset(&mut self, input: &str) -> Result<DownloadedAsset, String> {
+        self.asset_downloader.download_asset(input)
+    }
+
+    /// Downloads a Roblox asset and inserts it into the `InstanceTree` under `parent`
+    /// (mimicking `InsertService:LoadAsset(assetId)` wrapped inside a `Model` container).
+    pub fn load_asset_into_tree(
+        &mut self,
+        input: &str,
+        parent: Option<InstanceId>,
+    ) -> Result<InstanceId, String> {
+        let asset = self.asset_downloader.download_asset(input)?;
+        let container_id = self.instance_new("Model", parent);
+        self.set_property(
+            container_id,
+            "Name",
+            PropertyValue::String(format!("Asset_{}", asset.asset_id)),
+        );
+
+        match asset.info.category {
+            AssetCategory::Roblox if asset.info.format != "mesh" => {
+                if let Ok(doc) = asset.parse_as_roblox_document() {
+                    let mut referent_map = HashMap::new();
+                    let mut pending_refs = Vec::new();
+                    for item in &doc.items {
+                        self.import_parsed_item(
+                            item,
+                            container_id,
+                            &mut referent_map,
+                            &mut pending_refs,
+                        );
+                    }
+                    self.workspace.sync_from_tree(&self.tree);
+                }
+            }
+            AssetCategory::Image => {
+                let decal_id = self.instance_new("Decal", Some(container_id));
+                self.set_property(
+                    decal_id,
+                    "Texture",
+                    PropertyValue::String(format!("rbxassetid://{}", asset.asset_id)),
+                );
+            }
+            AssetCategory::Audio => {
+                let sound_id = self.instance_new("Sound", Some(container_id));
+                self.set_property(
+                    sound_id,
+                    "SoundId",
+                    PropertyValue::String(format!("rbxassetid://{}", asset.asset_id)),
+                );
+            }
+            _ => {
+                let part_id = self.instance_new("Part", Some(container_id));
+                self.set_property(
+                    part_id,
+                    "Name",
+                    PropertyValue::String(asset.suggested_filename()),
+                );
+            }
+        }
+
+        Ok(container_id)
     }
 
     pub fn bind_to_close<F>(&mut self, callback: F)

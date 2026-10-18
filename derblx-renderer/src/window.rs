@@ -1,6 +1,9 @@
 use crate::camera::CameraController;
 use crate::gpu_pipeline::WgpuPlaceRenderer;
-use derblx_runtime::{DataModel, KeyCode, UserInputState, UserInputType, Vector2};
+use derblx_runtime::{
+    handle_window_or_ui_click, load_and_play_place, DataModel, KeyCode, UserInputState,
+    UserInputType, Vector2,
+};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use winit::dpi::LogicalSize;
@@ -89,27 +92,72 @@ pub fn run_place_window(
                                 .process_mouse_move(cursor_pos.x, cursor_pos.y);
                         }
                     }
+                    WindowEvent::DroppedFile(dropped_path) => {
+                        match load_and_play_place(&datamodel, &dropped_path) {
+                            Ok(summary) => {
+                                println!(
+                                    "Dropped & started playing '{}' [{}] ({} instances, {} 3D parts, {} scripts)",
+                                    summary.name,
+                                    summary.format,
+                                    summary.total_instances,
+                                    summary.part_count,
+                                    summary.scripts_executed
+                                );
+                                window_loop.set_title(&format!(
+                                    "DeRBLX Player - {} (wgpu: DX12 / Metal / Vulkan)",
+                                    summary.name
+                                ));
+                                if let Ok(dm) = datamodel.lock() {
+                                    camera = CameraController::from_datamodel(&dm);
+                                }
+                            }
+                            Err(err) => {
+                                eprintln!("Failed to load dropped place {:?}: {}", dropped_path, err);
+                            }
+                        }
+                    }
                     WindowEvent::MouseInput { state, button, .. } => {
                         let pressed = *state == ElementState::Pressed;
                         match button {
                             MouseButton::Left => {
-                                if let Ok(mut dm) = datamodel.lock() {
-                                    if pressed {
-                                        let _ = dm.click_ui(cursor_pos.x, cursor_pos.y);
+                                if pressed {
+                                    let (_, _, loaded_opt) = handle_window_or_ui_click(
+                                        &datamodel,
+                                        cursor_pos.x,
+                                        cursor_pos.y,
+                                    );
+                                    if let Some(Ok(summary)) = loaded_opt {
+                                        println!(
+                                            "One-click loaded & playing '{}' [{}] ({} instances, {} 3D parts, {} scripts)",
+                                            summary.name,
+                                            summary.format,
+                                            summary.total_instances,
+                                            summary.part_count,
+                                            summary.scripts_executed
+                                        );
+                                        window_loop.set_title(&format!(
+                                            "DeRBLX Player - {} (wgpu: DX12 / Metal / Vulkan)",
+                                            summary.name
+                                        ));
+                                        if let Ok(dm) = datamodel.lock() {
+                                            camera = CameraController::from_datamodel(&dm);
+                                        }
+                                    }
+                                    if let Ok(mut dm) = datamodel.lock() {
                                         dm.user_input_service.simulate_mouse_button(
                                             UserInputType::MouseButton1,
                                             UserInputState::Begin,
                                             cursor_pos,
                                             false,
                                         );
-                                    } else {
-                                        dm.user_input_service.simulate_mouse_button(
-                                            UserInputType::MouseButton1,
-                                            UserInputState::End,
-                                            cursor_pos,
-                                            false,
-                                        );
                                     }
+                                } else if let Ok(mut dm) = datamodel.lock() {
+                                    dm.user_input_service.simulate_mouse_button(
+                                        UserInputType::MouseButton1,
+                                        UserInputState::End,
+                                        cursor_pos,
+                                        false,
+                                    );
                                 }
                             }
                             MouseButton::Right => {
@@ -146,6 +194,15 @@ pub fn run_place_window(
                                 WinitKey::KeyE | WinitKey::Space => camera.move_up = pressed,
                                 WinitKey::KeyQ | WinitKey::ShiftLeft => {
                                     camera.move_down = pressed
+                                }
+                                WinitKey::Tab if pressed => {
+                                    if let Ok(mut dm) = datamodel.lock() {
+                                        dm.place_launcher.refresh_places();
+                                        dm.place_launcher.launcher_modal_open =
+                                            !dm.place_launcher.launcher_modal_open;
+                                        dm.rebuild_launcher_ui();
+                                        dm.step_ui();
+                                    }
                                 }
                                 WinitKey::Escape if pressed => {
                                     elwt.exit();
