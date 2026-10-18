@@ -3,7 +3,7 @@
 
   # DeRBLX
 
-  **A Native Rust Roblox `.rbxlx` Place Runtime, 1:1 Studio PGS Physics Solver & Cross-Platform 3D/2D Engine**
+  **A Native Rust Roblox `.rbxl` / `.rbxlx` Place Runtime, 1:1 Studio PGS Physics Solver & Cross-Platform 3D/2D Engine**
 
   <p>
     <a href="https://github.com/itsmeblocky/DeRBLX/stargazers">
@@ -44,7 +44,7 @@
 
 ## Overview
 
-**DeRBLX** is a modular Rust engine that loads Roblox Studio `.rbxlx` place files and runs them natively on **Windows**, **macOS**, and **Linux** with:
+**DeRBLX** is a modular Rust engine that loads Roblox Studio `.rbxl` (binary) and `.rbxlx` (XML) place files and runs them natively on **Windows**, **macOS**, and **Linux** with:
 
 - **41 Built-In Roblox Services (`derblx-runtime`)**: Full `DataModel` (`game`) and `InstanceTree` hierarchy with `Workspace`, `Players`, `Lighting`, `ReplicatedStorage`, `ReplicatedFirst`, `ServerScriptService`, `ServerStorage`, `StarterGui`, `StarterPack`, `StarterPlayer`, `RunService`, `TweenService`, `UserInputService`, `ContextActionService`, `SoundService`, `PhysicsService`, `CollectionService`, `Debris`, `DataStoreService`, `MemoryStoreService`, `HttpService`, `PathfindingService`, `Teams`, `TextChatService`, `Chat`, `MarketplaceService`, `BadgeService`, `TeleportService`, `ProximityPromptService`, `GuiService`, and more.
 - **1:1 Calibrated Roblox Studio PGS Physics**: Verified against real Roblox Studio PGS telemetry (`physics_report_studio.json`) across all 45 `Enum.Material` physical properties, all 5 `PartType` shapes (`Block`, `Ball`, `Cylinder`, `Wedge`, `CornerWedge`), `Adaptive` 60 Hz / 120 Hz / 240 Hz substepping, Euler gyroscopic precession, `WeldConstraint`, and `SpringConstraint`.
@@ -58,7 +58,7 @@
 | Crate | Description |
 | :--- | :--- |
 | `derblx-api-catalog` | Roblox API dump schema, validator, and built-in catalog of 80+ classes & 41 services |
-| `derblx-parser` | `.rbxlx` XML place/model parser (`<Item>`, `<Properties>`, `<UDim2>`, `<Color3uint8>`, `<CoordinateFrame>`, `<Ref>`, `<token>`) |
+| `derblx-parser` | Native `.rbxl` (binary `<roblox!` + LZ4 chunk decoder/serializer) and `.rbxlx` (XML) place/model parser |
 | `derblx-runtime` | `DataModel`, `InstanceTree`, 41 stateful services, 1:1 PGS physics solver, 2D/3D UI layout engine, and Luau runtime bridge |
 | `derblx-renderer` | Cross-platform `winit` + `wgpu` 3D & 2D window renderer + headless software 3D Z-buffer renderer |
 

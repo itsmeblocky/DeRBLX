@@ -52,13 +52,18 @@ fn main() {
         });
 
     if let Some(path) = input_path {
-        if path.ends_with(".rbxlx") {
+        let lower = path.to_ascii_lowercase();
+        if lower.ends_with(".rbxl")
+            || lower.ends_with(".rbxlx")
+            || lower.ends_with(".rbxm")
+            || lower.ends_with(".rbxmx")
+        {
             match RbxlxParser::parse_file(path) {
                 Ok(doc) => {
                     if let Ok(mut dm) = datamodel.lock() {
                         let loaded = dm.load_rbxlx(&doc);
                         println!(
-                            "Loaded .rbxlx place '{}' ({} top-level services/items, {} total instances, {} 3D parts)",
+                            "Loaded Roblox place '{}' ({} top-level services/items, {} total instances, {} 3D parts)",
                             path,
                             loaded.len(),
                             dm.tree.len(),
