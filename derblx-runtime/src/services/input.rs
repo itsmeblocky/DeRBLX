@@ -136,6 +136,55 @@ impl UserInputService {
         };
         self.input_changed.fire((obj, game_processed));
     }
+
+    pub fn set_mouse_location(&mut self, x: f32, y: f32) {
+        self.simulate_mouse_move(Vector2::new(x, y), false);
+    }
+
+    pub fn simulate_mouse_button(
+        &mut self,
+        button: UserInputType,
+        state: UserInputState,
+        pos: Vector2,
+        game_processed: bool,
+    ) {
+        self.mouse_location = pos;
+        let obj = InputObject {
+            user_input_type: button,
+            user_input_state: state,
+            key_code: KeyCode::Unknown,
+            position: Vector3::new(pos.x, pos.y, 0.0),
+            delta: Vector3::ZERO,
+        };
+        match state {
+            UserInputState::Begin => {
+                self.mouse_buttons_down.insert(button);
+                self.input_began.fire((obj, game_processed));
+            }
+            UserInputState::End | UserInputState::Cancel => {
+                self.mouse_buttons_down.remove(&button);
+                self.input_ended.fire((obj, game_processed));
+            }
+            UserInputState::Change | UserInputState::None => {
+                self.input_changed.fire((obj, game_processed));
+            }
+        }
+    }
+
+    pub fn simulate_key_input(
+        &mut self,
+        key_code: KeyCode,
+        state: UserInputState,
+        game_processed: bool,
+    ) {
+        match state {
+            UserInputState::Begin => self.simulate_key_press(key_code, game_processed),
+            UserInputState::End | UserInputState::Cancel => {
+                self.simulate_key_release(key_code, game_processed)
+            }
+            UserInputState::Change | UserInputState::None => {}
+        }
+    }
 }
 
 impl RobloxService for UserInputService {
@@ -327,6 +376,17 @@ impl ContextActionService {
                 (cb)(&action.action_name, input.user_input_state, input);
             }
         }
+    }
+
+    pub fn process_input(&self, state: UserInputState, key_code: KeyCode) {
+        let obj = InputObject {
+            user_input_type: UserInputType::Keyboard,
+            user_input_state: state,
+            key_code,
+            position: Vector3::ZERO,
+            delta: Vector3::ZERO,
+        };
+        self.dispatch_input(&obj);
     }
 }
 

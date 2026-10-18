@@ -34,6 +34,7 @@ impl RBXScriptConnection {
 }
 
 struct Listener<T> {
+    #[allow(dead_code)]
     id: u64,
     connected: Arc<AtomicBool>,
     once: bool,

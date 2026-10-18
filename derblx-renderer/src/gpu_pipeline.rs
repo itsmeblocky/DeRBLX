@@ -397,7 +397,7 @@ impl<'window> WgpuPlaceRenderer<'window> {
                 });
 
         // Compute sky clear color from Lighting.ClockTime
-        let clock = game.lighting.clock_time;
+        let clock = game.lighting.clock_time as f64;
         let daylight = (((clock - 6.0) / 12.0) * std::f64::consts::PI)
             .sin()
             .clamp(0.08, 1.0);
