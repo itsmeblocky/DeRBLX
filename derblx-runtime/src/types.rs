@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::ops::{Add, Div, Mul, Neg, Sub};
+use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
 
 pub type InstanceId = u64;
 
@@ -56,13 +56,20 @@ impl Vector3 {
     pub const X_AXIS: Self = Self { x: 1.0, y: 0.0, z: 0.0 };
     pub const Y_AXIS: Self = Self { x: 0.0, y: 1.0, z: 0.0 };
     pub const Z_AXIS: Self = Self { x: 0.0, y: 0.0, z: 1.0 };
+    pub const X: Self = Self::X_AXIS;
+    pub const Y: Self = Self::Y_AXIS;
+    pub const Z: Self = Self::Z_AXIS;
 
     pub const fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
     }
 
+    pub fn magnitude_squared(self) -> f32 {
+        self.x * self.x + self.y * self.y + self.z * self.z
+    }
+
     pub fn magnitude(self) -> f32 {
-        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+        self.magnitude_squared().sqrt()
     }
 
     pub fn unit(self) -> Self {
@@ -106,10 +113,26 @@ impl Add for Vector3 {
     }
 }
 
+impl AddAssign for Vector3 {
+    fn add_assign(&mut self, rhs: Self) {
+        self.x += rhs.x;
+        self.y += rhs.y;
+        self.z += rhs.z;
+    }
+}
+
 impl Sub for Vector3 {
     type Output = Self;
     fn sub(self, rhs: Self) -> Self::Output {
         Self::new(self.x - rhs.x, self.y - rhs.y, self.z - rhs.z)
+    }
+}
+
+impl SubAssign for Vector3 {
+    fn sub_assign(&mut self, rhs: Self) {
+        self.x -= rhs.x;
+        self.y -= rhs.y;
+        self.z -= rhs.z;
     }
 }
 
