@@ -767,6 +767,15 @@ impl LuauRuntime {
                             .collect();
                         return Ok(LuaValue::Array(hits));
                     }
+                    ("InsertService", "LoadAsset") => {
+                        let input = match args.first() {
+                            Some(LuaValue::Number(n)) => format!("{}", *n as u64),
+                            Some(LuaValue::String(s)) => s.clone(),
+                            _ => return Err("InsertService:LoadAsset requires an assetId".to_string()),
+                        };
+                        let model_id = dm.load_asset_into_tree(&input, None)?;
+                        return Ok(LuaValue::Instance(model_id));
+                    }
                     _ => {
                         // Fall through to generic Instance methods on service_id
                         let _ = svc_id;

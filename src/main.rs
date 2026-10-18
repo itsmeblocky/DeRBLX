@@ -7,14 +7,22 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+fn find_flag_value(args: &[String], flag: &str) -> Option<String> {
+    args.windows(2)
+        .find(|w| w[0] == flag)
+        .map(|w| w[1].clone())
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     let headless = args.iter().any(|a| a == "--headless");
-    let positional_args: Vec<&String> = args
-        .iter()
-        .skip(1)
-        .filter(|a| !a.starts_with("--"))
-        .collect();
+
+    let download_target = find_flag_value(&args, "--download")
+        .or_else(|| find_flag_value(&args, "--download-asset"));
+    let download_recursive = find_flag_value(&args, "--download-recursive");
+    let api_key_arg = find_flag_value(&args, "--api-key");
+    let cookie_arg = find_flag_value(&args, "--cookie");
+    let place_id_arg = find_flag_value(&args, "--place-id").and_then(|s| s.parse::<u64>().ok());
 
     let catalog = ApiCatalog::builtin_roblox_catalog();
     let report = CatalogImporter::validate(&catalog);
@@ -38,6 +46,84 @@ fn main() {
     }
 
     let datamodel = Arc::new(Mutex::new(DataModel::new()));
+
+    // Apply CLI authentication overrides if provided
+    if let Ok(mut dm) = datamodel.lock() {
+        if let Some(key) = api_key_arg {
+            dm.asset_downloader = dm.asset_downloader.clone().with_open_cloud_api_key(key);
+        }
+        if let Some(cookie) = cookie_arg {
+            dm.asset_downloader = dm.asset_downloader.clone().with_roblosecurity(cookie);
+        }
+        if let Some(pid) = place_id_arg {
+            dm.asset_downloader = dm.asset_downloader.clone().with_place_id(pid);
+        }
+    }
+
+    // Handle --download or --download-recursive CLI mode
+    if let Some(target) = download_target.or(download_recursive.clone()) {
+        let is_recursive = download_recursive.is_some();
+        if let Ok(mut dm) = datamodel.lock() {
+            let out_dir = dm.asset_downloader.cache_dir.clone();
+            if is_recursive {
+                match dm.asset_downloader.download_asset_with_dependencies(&target) {
+                    Ok(assets) => {
+                        for asset in assets {
+                            let (badge, _) = asset.info.placeholder_badge();
+                            let saved = asset
+                                .save_to_dir(&out_dir)
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_else(|e| format!("save error: {e}"));
+                            println!(
+                                "[{badge}] Asset {} | Format=.{} ({}) | Size={} bytes | NestedRefs={} | Saved -> {}",
+                                asset.asset_id,
+                                asset.info.format,
+                                asset.info.mime_type,
+                                asset.bytes.len(),
+                                asset.nested_references.len(),
+                                saved
+                            );
+                        }
+                    }
+                    Err(e) => eprintln!("Asset download error: {e}"),
+                }
+            } else {
+                match dm.asset_downloader.download_asset(&target) {
+                    Ok(asset) => {
+                        let (badge, _) = asset.info.placeholder_badge();
+                        let saved = asset
+                            .save_to_dir(&out_dir)
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_else(|e| format!("save error: {e}"));
+                        println!(
+                            "[{badge}] Asset {} | Format=.{} ({}) | Size={} bytes | NestedRefs={} | Saved -> {}",
+                            asset.asset_id,
+                            asset.info.format,
+                            asset.info.mime_type,
+                            asset.bytes.len(),
+                            asset.nested_references.len(),
+                            saved
+                        );
+                        if let Some(ref thumb) = asset.thumbnail_preview_url {
+                            println!("  Thumbnail Preview URL: {thumb}");
+                        }
+                        for nref in &asset.nested_references {
+                            println!("  Nested Asset Ref: {:?} ({})", nref.asset_id, nref.raw_url);
+                        }
+                    }
+                    Err(e) => eprintln!("Asset download error: {e}"),
+                }
+            }
+        }
+        return;
+    }
+
+    let positional_args: Vec<&String> = args
+        .iter()
+        .skip(1)
+        .filter(|a| !a.starts_with("--"))
+        .collect();
+
     let mut loaded_place_name: Option<String> = None;
 
     let input_path = positional_args

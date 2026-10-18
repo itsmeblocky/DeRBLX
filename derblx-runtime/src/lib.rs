@@ -1,3 +1,4 @@
+pub mod asset_downloader;
 pub mod datamodel;
 pub mod instance;
 pub mod luau;
@@ -7,6 +8,11 @@ pub mod signal;
 pub mod types;
 pub mod ui_renderer;
 
+pub use asset_downloader::{
+    detect_roblox_asset_type, extract_asset_id, extract_nested_asset_references,
+    get_file_extension, AssetCategory, AssetDownloader, AssetHistoryEntry, AssetRateLimiter,
+    DetectedAssetInfo, DownloadedAsset, NestedAssetReference, RobloxAuthConfig, MAX_HISTORY_ITEMS,
+};
 pub use datamodel::DataModel;
 pub use instance::{Instance, InstanceTree};
 pub use luau::{LuaValue, LuauRuntime};
@@ -466,5 +472,93 @@ mod tests {
         assert!(fb.non_transparent_pixel_count() > 50_000);
         let center_px = fb.get_pixel(960, 470).unwrap();
         assert_eq!(center_px[3], 255);
+    }
+
+    #[test]
+    fn test_asset_downloader_id_extraction_magic_signatures_and_nested_refs() {
+        // 1. Asset ID extraction from rbxassetid://, ?id=, OpenCloud URL, and plain numbers
+        assert_eq!(
+            extract_asset_id("rbxassetid://1818"),
+            Some(1818)
+        );
+        assert_eq!(
+            extract_asset_id("https://assetdelivery.roblox.com/v1/asset/?id=987654321"),
+            Some(987654321)
+        );
+        assert_eq!(
+            extract_asset_id("https://apis.roblox.com/asset-delivery-api/v1/assetId/12345678"),
+            Some(12345678)
+        );
+        assert_eq!(extract_asset_id("123456789"), Some(123456789));
+        assert_eq!(extract_asset_id("not_an_id"), None);
+
+        // 2. Magic-byte signature detection (PNG, JPEG, WebP, WAV, MP3, OGG, MP4, M3U8, Mesh, RBXM, RBXL)
+        let png = detect_roblox_asset_type(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], None);
+        assert_eq!(png.category, AssetCategory::Image);
+        assert_eq!(png.format, "png");
+        assert_eq!(png.mime_type, "image/png");
+
+        let jpg = detect_roblox_asset_type(&[0xFF, 0xD8, 0xFF, 0xE0], None);
+        assert_eq!(jpg.category, AssetCategory::Image);
+        assert_eq!(jpg.format, "jpg");
+
+        let webp = detect_roblox_asset_type(b"RIFF\x00\x00\x00\x00WEBPvp8 ", None);
+        assert_eq!(webp.category, AssetCategory::Image);
+        assert_eq!(webp.format, "webp");
+
+        let wav = detect_roblox_asset_type(b"RIFF\x00\x00\x00\x00WAVEfmt ", None);
+        assert_eq!(wav.category, AssetCategory::Audio);
+        assert_eq!(wav.format, "wav");
+
+        let mp3 = detect_roblox_asset_type(b"ID3\x04\x00\x00", None);
+        assert_eq!(mp3.category, AssetCategory::Audio);
+        assert_eq!(mp3.format, "mp3");
+
+        let ogg = detect_roblox_asset_type(b"OggS\x00\x02", None);
+        assert_eq!(ogg.category, AssetCategory::Audio);
+        assert_eq!(ogg.format, "ogg");
+
+        let m3u8 = detect_roblox_asset_type(b"#EXTM3U\n#EXT-X-VERSION:3", None);
+        assert_eq!(m3u8.category, AssetCategory::Video);
+        assert_eq!(m3u8.format, "m3u8");
+
+        let mesh = detect_roblox_asset_type(b"version 4.00\n", None);
+        assert_eq!(mesh.category, AssetCategory::Roblox);
+        assert_eq!(mesh.format, "mesh");
+        assert_eq!(mesh.placeholder_badge().0, "MESH");
+
+        let rbxm = detect_roblox_asset_type(b"<roblox!\x89\xff\r\n\x1a\n", None);
+        assert_eq!(rbxm.category, AssetCategory::Roblox);
+        assert_eq!(rbxm.format, "rbxm");
+        assert_eq!(rbxm.placeholder_badge().0, "MODEL");
+
+        let rbxl = detect_roblox_asset_type(b"<roblox version=\"4\">", None);
+        assert_eq!(rbxl.category, AssetCategory::Roblox);
+        assert_eq!(rbxl.format, "rbxl");
+        assert_eq!(rbxl.placeholder_badge().0, "PLACE");
+
+        // 3. Nested asset reference extraction from XML Decal/Model wrapper
+        let decal_xml = br#"
+        <roblox version="4">
+            <Item class="Decal" referent="RBX0">
+                <Properties>
+                    <Content name="Texture"><url>http://www.roblox.com/asset/?id=144075659</url></Content>
+                    <string name="Fallback">rbxassetid://77889900</string>
+                </Properties>
+            </Item>
+        </roblox>
+        "#;
+        let refs = extract_nested_asset_references(decal_xml);
+        assert_eq!(refs.len(), 2);
+        assert_eq!(refs[0].asset_id, Some(144075659));
+        assert_eq!(refs[1].asset_id, Some(77889900));
+
+        // 4. Sliding-window rate limiter (10 requests per 60s)
+        let mut limiter = AssetRateLimiter::new(3, 60_000);
+        assert!(!limiter.is_rate_limited_at(1000));
+        assert!(!limiter.is_rate_limited_at(2000));
+        assert!(!limiter.is_rate_limited_at(3000));
+        assert!(limiter.is_rate_limited_at(4000));
+        assert!(!limiter.is_rate_limited_at(62_000));
     }
 }

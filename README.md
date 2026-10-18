@@ -83,7 +83,20 @@ cargo run -- DemoPlace.rbxlx
 cargo run -- DemoPlace.rbxlx --headless
 ```
 
-### 3. Run the Test Suite
+### 3. Download Roblox Assets with Authentication (`x-api-key` or `.ROBLOSECURITY`)
+
+```bash
+# Using an Open Cloud API Key (https://apis.roblox.com/asset-delivery-api/v1/assetId/{id}):
+cargo run -- --download rbxassetid://1818 --api-key YOUR_OPEN_CLOUD_API_KEY
+
+# Using a .ROBLOSECURITY cookie (https://assetdelivery.roblox.com/v2/assetId/{id}):
+cargo run -- --download 1818 --cookie YOUR_ROBLOSECURITY_COOKIE --place-id 1818
+
+# Download an asset AND all nested textures/meshes referenced inside its .rbxm/.rbxl wrapper:
+cargo run -- --download-recursive 123456789
+```
+
+### 4. Run the Test Suite
 
 ```bash
 cargo test --workspace
