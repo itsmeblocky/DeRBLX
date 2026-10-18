@@ -145,15 +145,14 @@ pub fn discover_place_files() -> Vec<DiscoveredPlace> {
     // places are ready to click and play out of the box!
     if Path::new("DemoPlace.rbxlx").exists() && !Path::new("DemoPlace.rbxl").exists() {
         if let Ok(doc) = RbxlxParser::parse_file("DemoPlace.rbxlx") {
-            if let Ok(bytes) = RbxlxParser::to_rbxl_bytes(&doc) {
-                if fs::write("DemoPlace.rbxl", &bytes).is_ok() {
-                    results.push(DiscoveredPlace {
-                        name: "DemoPlace.rbxl".to_string(),
-                        path: "DemoPlace.rbxl".to_string(),
-                        format: "RBXL".to_string(),
-                        size_bytes: bytes.len() as u64,
-                    });
-                }
+            let bytes = RbxlxParser::to_rbxl_bytes(&doc);
+            if fs::write("DemoPlace.rbxl", &bytes).is_ok() {
+                results.push(DiscoveredPlace {
+                    name: "DemoPlace.rbxl".to_string(),
+                    path: "DemoPlace.rbxl".to_string(),
+                    format: "RBXL".to_string(),
+                    size_bytes: bytes.len() as u64,
+                });
             }
         }
     }
@@ -354,7 +353,7 @@ impl DataModel {
     /// Builds or refreshes the CoreGui Top-Right Playbar & One-Click Place Launcher modal inside `InstanceTree`.
     pub fn rebuild_launcher_ui(&mut self) {
         if let Some(old_sg) = self.place_launcher.screen_gui_id.take() {
-            self.tree.destroy_instance(old_sg);
+            self.tree.destroy(old_sg);
         }
         self.place_launcher.btn_open_file_id = None;
         self.place_launcher.btn_play_pause_id = None;
