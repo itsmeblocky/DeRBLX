@@ -1,3 +1,8 @@
+pub mod rbxl_binary;
+
+pub use rbxl_binary::{
+    decompress_lz4_block, is_rbxl_binary, parse_rbxl_bytes, serialize_rbxl_bytes, RBXL_MAGIC_HEADER,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -67,10 +72,22 @@ impl ParsedInstance {
 pub struct RbxlxParser;
 
 impl RbxlxParser {
+    /// Parses either a binary `.rbxl`/`.rbxm` file (`<roblox!\x89\xff\r\n\x1a\n`) or an XML `.rbxlx`/`.rbxmx` file.
     pub fn parse_file<P: AsRef<Path>>(path: P) -> Result<RbxlxDocument, String> {
-        let xml = fs::read_to_string(path.as_ref())
-            .map_err(|e| format!("Failed to read .rbxlx file {:?}: {e}", path.as_ref()))?;
-        Self::parse_str(&xml)
+        let bytes = fs::read(path.as_ref())
+            .map_err(|e| format!("Failed to read place file {:?}: {e}", path.as_ref()))?;
+        Self::parse_bytes(&bytes)
+    }
+
+    /// Parses raw bytes as either binary `.rbxl` (if starting with `<roblox!`) or UTF-8 XML `.rbxlx`.
+    pub fn parse_bytes(bytes: &[u8]) -> Result<RbxlxDocument, String> {
+        if is_rbxl_binary(bytes) {
+            parse_rbxl_bytes(bytes)
+        } else {
+            let xml = std::str::from_utf8(bytes)
+                .map_err(|e| format!("Invalid UTF-8 in .rbxlx XML document: {e}"))?;
+            Self::parse_str(xml)
+        }
     }
 
     pub fn parse_str(xml: &str) -> Result<RbxlxDocument, String> {
@@ -84,6 +101,18 @@ impl RbxlxParser {
 
         let items = parse_items_block(trimmed)?;
         Ok(RbxlxDocument { version, items })
+    }
+
+    /// Serializes an `RbxlxDocument` into Roblox's binary `.rbxl` format.
+    pub fn to_rbxl_bytes(doc: &RbxlxDocument) -> Vec<u8> {
+        serialize_rbxl_bytes(doc)
+    }
+
+    /// Writes an `RbxlxDocument` to disk as a binary `.rbxl` file.
+    pub fn save_rbxl_file<P: AsRef<Path>>(doc: &RbxlxDocument, path: P) -> Result<(), String> {
+        let bytes = serialize_rbxl_bytes(doc);
+        fs::write(path.as_ref(), bytes)
+            .map_err(|e| format!("Failed to write .rbxl file {:?}: {e}", path.as_ref()))
     }
 }
 
@@ -476,6 +505,26 @@ mod tests {
         assert_eq!(doc.items[0].children[0].name(), "Baseplate");
         assert_eq!(
             doc.items[1].children[0].children[0].properties.get("Size"),
+            Some(&ParsedProperty::UDim2 {
+                xs: 0.5,
+                xo: 100,
+                ys: 0.0,
+                yo: 50
+            })
+        );
+
+        // Verify binary .rbxl round-trip (serialize -> parse_bytes)
+        let rbxl_bytes = RbxlxParser::to_rbxl_bytes(&doc);
+        assert!(is_rbxl_binary(&rbxl_bytes));
+        let parsed_rbxl = RbxlxParser::parse_bytes(&rbxl_bytes).unwrap();
+        assert_eq!(parsed_rbxl.items.len(), 2);
+        assert_eq!(parsed_rbxl.items[0].class_name, "Workspace");
+        assert_eq!(parsed_rbxl.items[0].children.len(), 1);
+        assert_eq!(parsed_rbxl.items[0].children[0].name(), "Baseplate");
+        assert_eq!(
+            parsed_rbxl.items[1].children[0].children[0]
+                .properties
+                .get("Size"),
             Some(&ParsedProperty::UDim2 {
                 xs: 0.5,
                 xo: 100,
